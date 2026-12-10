@@ -16,17 +16,12 @@ env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
 
 jobs:
-  build-and-deploy:
-    environment: DynastyManagementTool20261209212103_Env
+  build-and-push-image:
+    name: Build and push image
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup .NET SDK (for tests)
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -44,6 +39,13 @@ jobs:
             ${{ env.IMAGE_NAME }}:${{ github.sha }}
             ${{ env.IMAGE_NAME }}:latest
 
+  deploy:
+    name: Deploy to Azure
+    needs: build-and-push-image
+    environment: DynastyManagementTool20261209212103_Env
+    runs-on: ubuntu-latest
+
+    steps:
       - name: Validate Azure credentials
         shell: pwsh
         env:
