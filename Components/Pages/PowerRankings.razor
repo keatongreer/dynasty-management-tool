@@ -1,6 +1,5 @@
 @page "/power-rankings"
 @rendermode InteractiveServer
-@implements IAsyncDisposable
 @inject LotteryStateStore StateStore
 
 <PageTitle>Power Rankings</PageTitle>
@@ -12,6 +11,7 @@
             <h1>Power Rankings</h1>
             <p>A points-and-results view of team performance through the current season.</p>
         </div>
+        <LeagueBadge />
     </header>
 
     @if (league is null)
@@ -64,52 +64,13 @@
 </div>
 
 @code {
-    private LotteryAppState state = new();
     private SleeperLeague? league;
     private List<PowerRankingTeam> rankings = [];
-    private readonly CancellationTokenSource lifetime = new();
-    private Task? refreshLoop;
 
     protected override async Task OnInitializedAsync()
     {
-        await RefreshStateAsync();
-        refreshLoop = RefreshPeriodicallyAsync(lifetime.Token);
-    }
-
-    private async Task RefreshStateAsync()
-    {
-        state = await StateStore.GetStateAsync(lifetime.Token);
+        var state = await StateStore.GetStateAsync();
         league = state.CurrentLeague;
         rankings = league is null ? [] : PowerRankingCalculator.Calculate(league.WeeklyStandings);
-    }
-
-    private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                await InvokeAsync(async () =>
-                {
-                    await RefreshStateAsync();
-                    StateHasChanged();
-                });
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await lifetime.CancelAsync();
-        if (refreshLoop is not null)
-        {
-            try { await refreshLoop; }
-            catch (OperationCanceledException) { }
-        }
-        lifetime.Dispose();
     }
 }

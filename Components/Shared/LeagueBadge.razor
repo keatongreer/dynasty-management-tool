@@ -1,0 +1,43 @@
+@implements IDisposable
+@inject LotteryStateStore StateStore
+
+@if (!string.IsNullOrWhiteSpace(leagueName))
+{
+    <div class="league-badge" title="@leagueName" aria-label="Connected league: @leagueName">
+        <span class="league-badge-frame">
+            <img src="@IconUrl" alt="" />
+        </span>
+        <span class="league-badge-name">@leagueName</span>
+    </div>
+}
+
+@code {
+    private string? leagueName;
+    private string? leagueIcon;
+    private string IconUrl => string.IsNullOrWhiteSpace(leagueIcon)
+        ? "images/football-placeholder.svg"
+        : $"https://sleepercdn.com/avatars/{Uri.EscapeDataString(leagueIcon)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        StateStore.StateChanged += OnStateChanged;
+        UpdateLeague(await StateStore.GetStateAsync());
+    }
+
+    private void OnStateChanged(LotteryAppState state)
+    {
+        _ = InvokeAsync(() =>
+        {
+            UpdateLeague(state);
+            StateHasChanged();
+        });
+    }
+
+    private void UpdateLeague(LotteryAppState state)
+    {
+        leagueName = state.CurrentLeague?.Name;
+        leagueIcon = state.CurrentLeague?.Icon;
+    }
+
+    public void Dispose() => StateStore.StateChanged -= OnStateChanged;
+}

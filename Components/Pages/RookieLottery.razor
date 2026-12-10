@@ -14,10 +14,13 @@
             <h1>Rookie Draft Lottery</h1>
             <p>Track projected rookie picks, verify postseason eligibility, and run a transparent weighted lottery.</p>
         </div>
+        <LeagueBadge />
+    </header>
+    <div class="lottery-status-row">
         <span class="status-pill @(league is null ? "status-muted" : "")">
             <span class="status-dot"></span>@(league is null ? "Not connected" : FinalEligibilityAvailable ? "Postseason results · final eligibility" : "Projected · Sleeper synced")
         </span>
-    </header>
+    </div>
 
     @if (!string.IsNullOrWhiteSpace(errorMessage))
     {
@@ -49,7 +52,7 @@
                 </div>
                 <button class="btn btn-outline-dark refresh-button" @onclick="RefreshLeagueAsync" disabled="@busy">↻ &nbsp;Refresh now</button>
             </div>
-            <div class="sync-note"><span class="sync-check">✓</span> Last synchronized @league.LastSyncedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") <span class="sync-source">Sleeper API · scheduled every 15 minutes</span></div>
+            <div class="sync-note"><span class="sync-check">✓</span> Last synchronized @league.LastSyncedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") <span class="sync-source">Sleeper API · manual refresh</span></div>
             @if (FinalEligibilityAvailable)
             {
                 <div class="alert alert-success">Completed postseason results detected. Final eligibility is available in the Official Lottery view.</div>
@@ -63,18 +66,6 @@
                 </div>
             }
 
-            <section class="standings-chart-card">
-                <div class="group-heading chart-heading">
-                    <div class="group-mark chart-mark"></div>
-                    <div><h3>Standings by week</h3><p>Track each team’s cumulative rank through the regular season.</p></div>
-                    @if (league.WeeklyStandings.Count > 0)
-                    {
-                        <span class="team-count">Weeks 1–@league.WeeklyStandings[^1].Week</span>
-                    }
-                </div>
-                <StandingsChart Snapshots="league.WeeklyStandings" />
-            </section>
-
             <section class="league-connect">
                 <div class="connect-copy">
                     <strong>MPF lottery weight</strong>
@@ -83,12 +74,13 @@
                 <div class="week-picker">
                     <label for="mpf-lottery-weight">Weight</label>
                     <select id="mpf-lottery-weight" class="form-select" value="@state.MpfLotteryWeight" @onchange="OnMpfLotteryWeightChangedAsync" disabled="@busy">
-                        <option value="100">Heavy (100)</option>
-                        <option value="200">Medium (200)</option>
-                        <option value="300">Light (300)</option>
+                        <option value="100">Heavy</option>
+                        <option value="200">Medium</option>
+                        <option value="300">Light</option>
                     </select>
                 </div>
             </section>
+            <div class="heat-legend"><span class="heat-gradient" aria-hidden="true"></span><span>Record, points, and MPF are normalized across the league; first-pick odds are normalized within each lottery group. Higher values are greener.</span></div>
 
             @foreach (var groupName in new[] { "Exempt", "Playoff", "Losers" })
             {
@@ -100,7 +92,6 @@
                             <h3>@GroupTitle(groupName)</h3>
                             <p>@GroupDescription(groupName)</p>
                         </div>
-                        <span class="team-count">@groupTeams.Count teams</span>
                     </div>
                     <div class="table-responsive">
                         <table class="table lottery-table">
@@ -109,13 +100,13 @@
                                 @foreach (var team in groupTeams)
                                 {
                                     <tr>
-                                                                    <td class="rank-cell">@(team.StandingRank == 0 ? "—" : $"#{team.StandingRank}")</td>
-                                                                    <td><strong>@team.TeamName</strong><small>@team.ManagerName</small></td>
-                                                                    <td>@(team.Wins?.ToString() ?? "—")-@(team.Losses?.ToString() ?? "—")-@(team.Ties?.ToString() ?? "—")</td>
-                                                                    <td>@FormatPoints(team.PointsFor)</td>
-                                        <td>@FormatPoints(team.Mpf)</td>
+                                        <td class="rank-cell">@(team.StandingRank == 0 ? "—" : $"#{team.StandingRank}")</td>
+                                        <td><strong>@team.TeamName</strong><small>@team.ManagerName</small></td>
+                                        <td style="@HeatStyle(WinPercentage(team), projection?.Teams.Select(WinPercentage))">@(team.Wins?.ToString() ?? "—")-@(team.Losses?.ToString() ?? "—")-@(team.Ties?.ToString() ?? "—")</td>
+                                        <td style="@HeatStyle(team.PointsFor, projection?.Teams.Select(item => item.PointsFor))">@FormatPoints(team.PointsFor)</td>
+                                        <td style="@HeatStyle(team.Mpf, projection?.Teams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td>
                                         <td>@(groupName == "Exempt" ? "—" : FormatEntries(team.DisplayEntries))</td>
-                                        <td>@(groupName == "Exempt" ? "—" : FormatOdds(team.FirstPickProbability))</td>
+                                        <td style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@(groupName == "Exempt" ? "—" : FormatOdds(team.FirstPickProbability))</td>
                                     </tr>
                                 }
                                 @if (groupTeams.Count == 0)
@@ -126,27 +117,6 @@
                         </table>
                     </div>
                 </section>
-            }
-            @if (state.Projections.Count(item => item.LeagueId == league.LeagueId && item.Season == league.Season) > 1)
-            {
-                <details class="history-card projection-history">
-                    <summary><span><strong>Projection history</strong><small>Recent snapshots of standings, eligibility, and lottery odds</small></span><span class="history-count">@state.Projections.Count(item => item.LeagueId == league.LeagueId && item.Season == league.Season) snapshots</span></summary>
-                    <div class="history-content">
-                        @foreach (var savedProjection in state.Projections.Where(item => item.LeagueId == league.LeagueId && item.Season == league.Season).TakeLast(12).OrderByDescending(item => item.CreatedAt))
-                        {
-                            <details class="projection-snapshot">
-                                <summary><strong>@savedProjection.CreatedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")</strong><span>@MpfWeightLabel(savedProjection.MpfConstant) MPF weight (@savedProjection.MpfConstant) · @savedProjection.Teams.Count teams · @savedProjection.Warnings.Count review flags</span></summary>
-                                <div class="table-responsive"><table class="table lottery-table"><thead><tr><th>Standing</th><th>Team</th><th>Eligibility</th><th>MPF</th><th>Raw entries</th><th>First-pick odds</th></tr></thead><tbody>
-                                    @foreach (var savedTeam in savedProjection.Teams.OrderBy(team => team.StandingRank))
-                                    {
-                                        <tr><td>#@savedTeam.StandingRank</td><td>@savedTeam.TeamName</td><td>@savedTeam.LotteryGroup</td><td>@FormatPoints(savedTeam.Mpf)</td><td>@savedTeam.RawEntries?.ToString("0.####")</td><td>@FormatOdds(savedTeam.FirstPickProbability)</td></tr>
-                                    }
-                                </tbody></table></div>
-                                @if (savedProjection.Warnings.Count > 0) { <p class="muted-copy">@string.Join(" ", savedProjection.Warnings)</p> }
-                            </details>
-                        }
-                    </div>
-                </details>
             }
         }
     }
@@ -213,7 +183,7 @@
                                 <tbody>@foreach (var team in groupTeams)
                                 {
                                     var result = draw?.FirstOrDefault(item => item.RosterId == team.RosterId);
-                                    <tr><td><strong>@team.TeamName</strong><small>@team.ManagerName</small></td><td>@FormatPoints(team.Mpf)</td><td>@FormatEntries(team.DisplayEntries)</td><td>@FormatOdds(team.FirstPickProbability)</td>@if (draw?.Count == 4) { <td class="pick-result">@(result is null ? "—" : $"1.{result.PickNumber:00}")</td> }</tr>
+                                    <tr><td><strong>@team.TeamName</strong><small>@team.ManagerName</small></td><td style="@HeatStyle(team.Mpf, eligibleTeams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td><td>@FormatEntries(team.DisplayEntries)</td><td style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td>@if (draw?.Count == 4) { <td class="pick-result">@(result is null ? "—" : $"1.{result.PickNumber:00}")</td> }</tr>
                                 }</tbody>
                             </table>
                         </div>
@@ -274,7 +244,8 @@
                                 <tbody>
                                     @foreach (var team in record.Teams.OrderBy(team => team.LotteryGroup).ThenBy(team => team.TeamName))
                                     {
-                                        <tr><td>@team.TeamName</td><td>@team.LotteryGroup</td><td>@FormatPoints(team.Mpf)</td><td>@team.RawEntries?.ToString("0.####")</td><td>@FormatEntries(team.DisplayEntries)</td><td>@FormatOdds(team.FirstPickProbability)</td></tr>
+                                        var recordGroupTeams = record.Teams.Where(item => item.LotteryGroup == team.LotteryGroup);
+                                        <tr><td>@team.TeamName</td><td>@team.LotteryGroup</td><td style="@HeatStyle(team.Mpf, record.Teams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td><td>@team.RawEntries?.ToString("0.####")</td><td>@FormatEntries(team.DisplayEntries)</td><td style="@HeatStyle(team.FirstPickProbability, recordGroupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td></tr>
                                     }
                                 </tbody>
                             </table>
@@ -301,18 +272,12 @@
     private string? errorMessage;
     private bool busy;
     private readonly CancellationTokenSource lifetime = new();
-    private Task? syncLoop;
 
     protected override async Task OnInitializedAsync()
     {
         state = await StateStore.GetStateAsync(lifetime.Token);
         league = state.CurrentLeague;
-        projection = state.Projections.LastOrDefault(item => item.LeagueId == league?.LeagueId && item.Season == league?.Season);
-        syncLoop = RunAutoSyncAsync(lifetime.Token);
-        if (league is not null && DateTime.UtcNow - league.LastSyncedAt >= TimeSpan.FromMinutes(15))
-        {
-            await RefreshLeagueAsync();
-        }
+        projection = league is null ? null : LotteryCalculator.CreateProjection(league, state.MpfLotteryWeight);
     }
 
     private Task RefreshLeagueAsync() => league is null ? Task.CompletedTask : SyncLeagueAsync(league.LeagueId);
@@ -333,7 +298,6 @@
             if (league is not null)
             {
                 projection = LotteryCalculator.CreateProjection(league, mpfConstant);
-                state.Projections.Add(projection);
             }
             await StateStore.SaveAsync(state, lifetime.Token);
         }
@@ -360,7 +324,6 @@
             league = imported;
             projection = newProjection;
             state.CurrentLeague = imported;
-            state.Projections.Add(newProjection);
             await StateStore.SaveAsync(state, lifetime.Token);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
@@ -374,54 +337,6 @@
         {
             busy = false;
             await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private async Task RunAutoSyncAsync(CancellationToken cancellationToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                await InvokeAsync(AutoSyncCurrentAsync);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
-
-    private async Task AutoSyncCurrentAsync()
-    {
-        if (busy || league is null) return;
-        try
-        {
-            var latestState = await StateStore.GetStateAsync(lifetime.Token);
-            var latestLeague = latestState.CurrentLeague;
-            if (latestLeague is not null &&
-                (latestLeague.LeagueId != league.LeagueId || latestLeague.LastSyncedAt > league.LastSyncedAt))
-            {
-                state = latestState;
-                league = latestLeague;
-                projection = state.Projections.LastOrDefault(item => item.LeagueId == league.LeagueId && item.Season == league.Season);
-                errorMessage = null;
-                StateHasChanged();
-                return;
-            }
-
-            if (DateTime.UtcNow - league.LastSyncedAt >= TimeSpan.FromMinutes(15))
-            {
-                await RefreshLeagueAsync();
-            }
-        }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            errorMessage = exception.Message;
-            StateHasChanged();
         }
     }
 
@@ -541,6 +456,39 @@
         return picks;
     }
 
+    private static decimal? WinPercentage(SleeperTeam team)
+    {
+        if (team.Wins is null || team.Losses is null || team.Ties is null) return null;
+        var gamesPlayed = team.Wins.Value + team.Losses.Value + team.Ties.Value;
+        return gamesPlayed == 0 ? null : (team.Wins.Value + team.Ties.Value / 2m) / gamesPlayed;
+    }
+
+    private static string? HeatStyle(decimal? value, IEnumerable<decimal?>? values, bool reverse = false)
+    {
+        if (value is null || values is null) return null;
+        var samples = values.Where(sample => sample.HasValue).Select(sample => sample.GetValueOrDefault()).ToArray();
+        if (samples.Length == 0) return null;
+
+        var minimum = samples.Min();
+        var maximum = samples.Max();
+        if (minimum == maximum) return null;
+
+        var intensity = Math.Clamp((value.Value - minimum) / (maximum - minimum), 0m, 1m);
+        if (reverse) intensity = 1m - intensity;
+        var lowerSegment = intensity <= 0.5m;
+        var segmentProgress = lowerSegment ? intensity * 2m : (intensity - 0.5m) * 2m;
+        var startRed = lowerSegment ? 246m : 248m;
+        var endRed = lowerSegment ? 248m : 178m;
+        var startGreen = lowerSegment ? 183m : 204m;
+        var endGreen = lowerSegment ? 204m : 218m;
+        var startBlue = lowerSegment ? 183m : 145m;
+        var endBlue = lowerSegment ? 145m : 180m;
+        var red = (int)Math.Round(startRed + (endRed - startRed) * segmentProgress);
+        var green = (int)Math.Round(startGreen + (endGreen - startGreen) * segmentProgress);
+        var blue = (int)Math.Round(startBlue + (endBlue - startBlue) * segmentProgress);
+        return $"background-color: rgb({red}, {green}, {blue});";
+    }
+
     private static string MpfWeightLabel(decimal value) => value switch { 100m => "Heavy", 200m => "Medium", 300m => "Light", _ => value.ToString() };
     private static string FormatPoints(decimal? value) => value?.ToString("N2") ?? "Missing";
     private static string FormatEntries(decimal? value) => value?.ToString("N0") ?? "—";
@@ -552,11 +500,6 @@
     public async ValueTask DisposeAsync()
     {
         await lifetime.CancelAsync();
-        if (syncLoop is not null)
-        {
-            try { await syncLoop; }
-            catch (OperationCanceledException) { }
-        }
         lifetime.Dispose();
     }
 }

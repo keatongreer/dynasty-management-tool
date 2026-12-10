@@ -76,12 +76,21 @@ body {
 .lottery-shell { max-width: 1440px; margin: 0 auto; padding: 44px clamp(18px, 4vw, 64px) 72px; }
 .lottery-header, .section-heading, .group-heading, .official-group-heading, .connect-controls, .connect-copy { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .lottery-header { align-items: flex-start; margin-bottom: 30px; }
+.lottery-header > .league-badge { margin-left: auto; }
+.lottery-status-row { display: flex; justify-content: flex-end; margin-top: -18px; margin-bottom: 24px; }
 .lottery-header h1 { margin: 6px 0 8px; font-size: clamp(2rem, 3vw, 2.8rem); font-weight: 750; letter-spacing: -.045em; }
 .lottery-header p, .section-heading p, .group-heading p, .official-group-heading p, .connect-copy span { margin: 0; color: var(--muted); }
 .eyebrow { color: var(--green); font-size: .72rem; font-weight: 800; letter-spacing: .16em; }
 .status-pill { display: inline-flex; align-items: center; gap: 9px; border-radius: 30px; background: #e8f3ed; color: #266d50; padding: 9px 13px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .status-pill.status-muted { background: #ecefeb; color: #6b7771; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #43a478; }
+.league-badge { display: inline-flex; align-items: center; gap: 16px; max-width: min(52vw, 560px); min-width: 0; padding: 7px 22px 7px 8px; border: 1px solid #e8d39b; border-radius: 999px; background: linear-gradient(135deg, #fffdf6, #f8f0d9); box-shadow: 0 3px 12px rgba(112, 82, 25, .14), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.league-badge-frame { position: relative; display: grid; flex: 0 0 64px; place-items: center; width: 64px; height: 64px; border: 2px solid #b88a32; border-radius: 13px; background: linear-gradient(145deg, #fff4cf, #c99d43 32%, #f8e6a8 50%, #a87927 72%, #f2d47d); box-shadow: 0 0 0 2px #fff8df, 0 0 0 4px #a77a2d, 0 3px 8px rgba(78, 57, 22, .28), inset 0 0 0 1px rgba(255, 255, 255, .62); }
+.league-badge-frame::before, .league-badge-frame::after { position: absolute; z-index: 1; width: 7px; height: 7px; border: 1px solid #9a6e21; border-radius: 3px; background: #f7e5a8; content: ""; }
+.league-badge-frame::before { top: 2px; left: 2px; }
+.league-badge-frame::after { right: 2px; bottom: 2px; }
+.league-badge-frame img { width: 55px; height: 55px; border: 1px solid rgba(117, 83, 25, .38); border-radius: 8px; object-fit: cover; }
+.league-badge-name { overflow: hidden; color: #58451e; font-size: 1.08rem; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 .league-connect, .lottery-group, .validation-card, .final-order-card, .history-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .league-connect { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 22px; margin-bottom: 26px; }
 .connect-copy { display: grid; justify-content: start; gap: 4px; }
@@ -98,14 +107,16 @@ body {
 .sync-source, .team-count, .history-count { padding: 4px 9px; border-radius: 20px; background: #eff3ef; color: #64736a; font-size: .72rem; font-weight: 700; }
 .projection-warnings { margin-bottom: 22px; }
 .projection-warnings ul, .validation-card ul { margin: 7px 0 0; padding-left: 20px; }
+.heat-legend { display: flex; align-items: center; gap: 10px; margin: 12px 0 18px; color: var(--muted); font-size: .78rem; }
+.heat-gradient { flex: 0 0 100px; height: 12px; border: 1px solid rgba(60, 80, 68, .12); border-radius: 999px; background: linear-gradient(90deg, #f6b7b7 0%, #f8d49a 50%, #b5dfbd 100%); }
 .lottery-group { overflow: hidden; margin: 14px 0; }
 .group-heading { justify-content: flex-start; padding: 18px 20px 13px; }
 .group-heading h3, .official-group-heading h3 { margin: 0 0 3px; font-size: 1rem; font-weight: 720; }
 .group-heading p, .official-group-heading p { font-size: .81rem; }
 .team-count { margin-left: auto; }
-.group-mark { width: 10px; height: 38px; border-radius: 8px; background: #a9b5ae; }
+.group-mark { width: 10px; height: 38px; border-radius: 8px; background: #d4aa45; }
 .group-mark.playoff { background: #7084c4; }
-.group-mark.losers { background: #d9975c; }
+.group-mark.losers { background: #966b43; }
 .lottery-table { margin: 0; white-space: nowrap; }
 .lottery-table thead th { padding: 11px 18px; border-top: 1px solid var(--line); color: #7a8780; font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 750; }
 .lottery-table tbody td { padding: 13px 18px; border-color: #edf0ed; color: #35423c; vertical-align: middle; font-size: .87rem; }
@@ -158,8 +169,13 @@ body {
 .current-standings-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 5px; font-size: .82rem; }
 .current-standings-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .current-standings-label span { flex: 0 0 auto; color: var(--muted); font-size: .76rem; }
-.current-standings-bar-track { height: 9px; overflow: hidden; border-radius: 6px; background: #edf1ed; }
-.current-standings-bar { height: 100%; min-width: 2px; border-radius: inherit; }
+.current-standings-bar-track { display: flex; height: 9px; overflow: hidden; border-radius: 6px; background: #edf1ed; }
+.current-standings-bar { height: 100%; min-width: 2px; border-radius: 6px 0 0 6px; }
+.current-standings-mpf-offset { height: 100%; opacity: .42; }
+.current-standings-legend { display: flex; flex-wrap: wrap; gap: 14px; padding: 0 20px 14px 76px; color: var(--muted); font-size: .75rem; }
+.current-standings-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.current-standings-legend i { width: 18px; height: 8px; border-radius: 4px; background: #4c956c; }
+.current-standings-legend-offset { opacity: .42; }
 .power-rankings-card .group-heading h2 { margin: 0 0 3px; font-size: 1.15rem; font-weight: 720; }
 .power-mark { background: #c49a37; }
 .power-rankings-table .power-score { color: #256c50; font-weight: 800; }
@@ -190,7 +206,7 @@ body {
 .playoff-lock-value { color: #256c50 !important; font-weight: 750; white-space: nowrap; }
 .week-picker { display: flex; align-items: center; gap: 10px; }
 .week-picker label { color: var(--muted); font-size: .82rem; font-weight: 700; white-space: nowrap; }
-.week-picker .form-select { width: auto; min-width: 130px; }
+.week-picker .form-select { width: auto; min-width: 100px; }
 .chart-heading { padding-left: 6px; }
 .chart-mark { background: #546c80; }
 .standings-chart-wrap { padding: 0 12px 10px; }
@@ -211,8 +227,23 @@ body {
 .projection-snapshot { margin: 11px 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .projection-snapshot > summary { padding: 12px 14px; background: #fafbf9; }
 .projection-snapshot > summary span { color: var(--muted); font-size: .78rem; }
+.home-tools { margin-top: 40px; }
+.home-tools-heading { margin-bottom: 18px; }
+.home-tools-heading h2 { margin: 6px 0 5px; font-size: 1.4rem; font-weight: 740; letter-spacing: -.03em; }
+.home-tools-heading p { margin: 0; color: var(--muted); }
+.home-tool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 14px; }
+.home-tool-card { position: relative; display: flex; min-height: 126px; align-items: flex-start; gap: 14px; padding: 19px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.92); color: var(--ink); text-decoration: none; box-shadow: 0 3px 12px rgba(23,33,31,.035); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.home-tool-card:hover { transform: translateY(-3px); border-color: #b7d4c2; color: var(--ink); box-shadow: 0 12px 26px rgba(23,33,31,.09); }
+.home-tool-card:focus-visible { outline: 3px solid #2b795e; outline-offset: 3px; }
+.home-tool-icon { display: grid; flex: 0 0 44px; width: 44px; height: 44px; place-items: center; border-radius: 12px; background: #e8f3ed; color: #266d50; font-size: 1.1rem; }
+.home-tool-copy { display: grid; gap: 6px; min-width: 0; padding: 2px 14px 0 0; }
+.home-tool-copy strong { font-size: .96rem; font-weight: 730; }
+.home-tool-copy small { color: var(--muted); font-size: .8rem; line-height: 1.45; }
+.home-tool-arrow { position: absolute; top: 21px; right: 18px; color: #a0aaa4; font-size: .78rem; transition: color .18s ease, transform .18s ease; }
+.home-tool-card:hover .home-tool-arrow { color: var(--green); transform: translate(2px, -2px); }
 @media (max-width: 760px) {
     .lottery-header, .league-connect, .official-group-heading { align-items: flex-start; flex-direction: column; }
+    .lottery-header > .league-badge { align-self: flex-end; }
     .connect-controls { width: 100%; }
     .league-id-input { flex: 1; width: auto; }
     .official-summary { flex-direction: column; }

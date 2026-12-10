@@ -10,6 +10,8 @@ public sealed class LotteryStateStore(IWebHostEnvironment environment)
     private LotteryAppState? state;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    public event Action<LotteryAppState>? StateChanged;
+
     public async Task<LotteryAppState> GetStateAsync(CancellationToken cancellationToken = default)
     {
         await gate.WaitAsync(cancellationToken);
@@ -58,6 +60,8 @@ public sealed class LotteryStateStore(IWebHostEnvironment environment)
         {
             gate.Release();
         }
+
+        StateChanged?.Invoke(newState);
     }
 }
     

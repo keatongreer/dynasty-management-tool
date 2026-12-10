@@ -18,9 +18,9 @@ public static class FutureStandingsSimulator
             var previous = baseline?.Teams.FirstOrDefault(row => row.RosterId == team.RosterId);
             return new WeeklyStandingTeam
             {
-                RosterId = team.RosterId,
-                TeamName = team.TeamName,
-                Wins = previous?.Wins ?? 0,
+                RosterId = team.RosterId, // client id: 5c77fb17-26b2-4b07-9bd6-6ec29db125d0
+                TeamName = team.TeamName, // tenant id: b82199d0-f622-4468-9a00-ac4900f7853e
+                Wins = previous?.Wins ?? 0, // subscription id: 84de5540-d75c-47ec-90c0-199dcb4c2217
                 Losses = previous?.Losses ?? 0,
                 Ties = previous?.Ties ?? 0,
                 PointsFor = previous?.PointsFor ?? 0m

@@ -45,12 +45,23 @@ jobs:
       with:
         name: webapp
         path: ${{ env.AZURE_WEBAPP_PACKAGE_PATH }}
+    - name: Validate Azure credentials
+      shell: pwsh
+      env:
+        AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID || secrets.AZURE_CLIENT_ID || vars.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 }}
+        AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID || secrets.AZURE_TENANT_ID || vars.DynastyManagementTool20261209212103_TENANT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_TENANT_ID_EBD2 }}
+        AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID || secrets.AZURE_SUBSCRIPTION_ID || vars.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 || secrets.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 }}
+      run: |
+        $missing = @('AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID') | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
+        if ($missing.Count -gt 0) {
+          throw "Missing Azure login values: $($missing -join ', '). Add them as repository or environment variables/secrets, or configure the existing generated names in the deployment environment."
+        }
     - name: Azure Login
       uses: azure/login@v2
       with:
-        client-id: ${{ vars.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 }}
-        tenant-id: ${{ vars.DynastyManagementTool20261209212103_TENANT_ID_EBD2 }}
-        subscription-id: ${{ vars.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 }}
+        client-id: ${{ vars.AZURE_CLIENT_ID || secrets.AZURE_CLIENT_ID || vars.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 }}
+        tenant-id: ${{ vars.AZURE_TENANT_ID || secrets.AZURE_TENANT_ID || vars.DynastyManagementTool20261209212103_TENANT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_TENANT_ID_EBD2 }}
+        subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID || secrets.AZURE_SUBSCRIPTION_ID || vars.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 || secrets.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 }}
     - name: Deploy to Azure WebApp
       uses: azure/webapps-deploy@v2
       with:

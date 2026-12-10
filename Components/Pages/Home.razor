@@ -32,6 +32,36 @@
     {
         <div class="alert alert-danger" role="alert">@errorMessage</div>
     }
+
+    <section class="home-tools" aria-labelledby="home-tools-title">
+        <div class="home-tools-heading">
+            <div class="eyebrow">LEAGUE TOOLS</div>
+            <h2 id="home-tools-title">Your commissioner dashboard</h2>
+            <p>Jump into a tool to explore your league.</p>
+        </div>
+        <div class="home-tool-grid">
+            <NavLink class="home-tool-card" href="/lottery">
+                <span class="home-tool-icon"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span>
+                <span class="home-tool-copy"><strong>Rookie Draft Lottery</strong><small>Track projections and review lottery results.</small></span>
+                <i class="fa-solid fa-arrow-up-right-from-square home-tool-arrow" aria-hidden="true"></i>
+            </NavLink>
+            <NavLink class="home-tool-card" href="/standings">
+                <span class="home-tool-icon"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i></span>
+                <span class="home-tool-copy"><strong>Standings Tracker</strong><small>Follow standings through the season.</small></span>
+                <i class="fa-solid fa-arrow-up-right-from-square home-tool-arrow" aria-hidden="true"></i>
+            </NavLink>
+            <NavLink class="home-tool-card" href="/power-rankings">
+                <span class="home-tool-icon"><i class="fa-solid fa-dumbbell" aria-hidden="true"></i></span>
+                <span class="home-tool-copy"><strong>Power Rankings</strong><small>Compare teams with the season scoring model.</small></span>
+                <i class="fa-solid fa-arrow-up-right-from-square home-tool-arrow" aria-hidden="true"></i>
+            </NavLink>
+            <NavLink class="home-tool-card" href="/what-if">
+                <span class="home-tool-icon"><i class="fa-solid fa-question" aria-hidden="true"></i></span>
+                <span class="home-tool-copy"><strong>What-If Simulator</strong><small>Explore how future results could affect standings.</small></span>
+                <i class="fa-solid fa-arrow-up-right-from-square home-tool-arrow" aria-hidden="true"></i>
+            </NavLink>
+        </div>
+    </section>
 </div>
 
 @code {
@@ -73,7 +103,6 @@
 
             var state = await StateStore.GetStateAsync(lifetime.Token);
             state.CurrentLeague = imported;
-            state.Projections.Add(LotteryCalculator.CreateProjection(imported, state.MpfLotteryWeight));
             await StateStore.SaveAsync(state, lifetime.Token);
             league = imported;
             leagueInput = imported.LeagueId;

@@ -28,6 +28,7 @@ public sealed class SleeperApiClient(HttpClient httpClient)
         {
             LeagueId = id,
             Name = StringValue(league.RootElement, "name") ?? $"Sleeper League {id}",
+            Icon = StringValue(league.RootElement, "avatar") ?? StringValue(league.RootElement, "icon"),
             Season = StringValue(league.RootElement, "season") ?? "",
             LastSyncedAt = DateTime.UtcNow,
             CurrentNflSeason = StringValue(nflState.RootElement, "season") ?? "",

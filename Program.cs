@@ -8,7 +8,6 @@ builder.Services.AddRazorComponents()
 builder.Services.AddHttpClient<SleeperApiClient>(client =>
     client.BaseAddress = new Uri("https://api.sleeper.app"));
 builder.Services.AddSingleton<LotteryStateStore>();
-builder.Services.AddHostedService<SleeperSyncWorker>();
 
 var app = builder.Build();
 

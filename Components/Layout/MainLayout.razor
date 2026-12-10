@@ -1,13 +1,15 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject LotteryStateStore StateStore
+
+<HeadContent>
+    <link rel="icon" href="@FaviconUrl" />
+</HeadContent>
 
 <div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
-
     <main>
         <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            <NavMenu />
         </div>
 
         <article class="content px-4">
@@ -21,3 +23,27 @@
     <a href="." class="reload">Reload</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private string? leagueIcon;
+    private string FaviconUrl => string.IsNullOrWhiteSpace(leagueIcon)
+        ? "favicon.png"
+        : $"https://sleepercdn.com/avatars/{Uri.EscapeDataString(leagueIcon)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        StateStore.StateChanged += OnStateChanged;
+        leagueIcon = (await StateStore.GetStateAsync()).CurrentLeague?.Icon;
+    }
+
+    private void OnStateChanged(LotteryAppState state)
+    {
+        _ = InvokeAsync(() =>
+        {
+            leagueIcon = state.CurrentLeague?.Icon;
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => StateStore.StateChanged -= OnStateChanged;
+}

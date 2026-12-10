@@ -9,7 +9,7 @@ else
     <div class="table-responsive">
         <table class="table lottery-table power-rankings-table">
             <thead>
-                <tr><th>Rank</th><th>Team</th><th>Record</th><th>Win %</th><th>Avg weekly points</th><th>High week</th><th>Low week</th><th>Raw ranking score</th></tr>
+                <tr><th>Rank</th><th>Team</th><th>Record</th><th>Win %</th><th>Avg weekly points</th><th>High week</th><th>Low week</th><th>Raw power score</th></tr>
             </thead>
             <tbody>
                 @foreach (var team in Rankings)
@@ -17,12 +17,12 @@ else
                     <tr>
                         <td class="rank-cell">#@team.Rank</td>
                         <td><strong>@team.TeamName</strong></td>
-                        <td>@team.Wins-@team.Losses-@team.Ties</td>
-                        <td>@(team.WinPercentage.ToString("P1"))</td>
-                        <td>@team.AverageWeeklyPoints.ToString("N2")</td>
-                        <td>@team.HighestWeeklyPoints.ToString("N2")</td>
-                        <td>@team.LowestWeeklyPoints.ToString("N2")</td>
-                        <td class="power-score">@team.RawRankingScore.ToString("N2")</td>
+                        <td style="@HeatStyle(team.WinPercentage, Rankings.Select(item => item.WinPercentage))">@team.Wins-@team.Losses-@team.Ties</td>
+                        <td style="@HeatStyle(team.WinPercentage, Rankings.Select(item => item.WinPercentage))">@(team.WinPercentage.ToString("P1"))</td>
+                        <td style="@HeatStyle(team.AverageWeeklyPoints, Rankings.Select(item => item.AverageWeeklyPoints))">@team.AverageWeeklyPoints.ToString("N2")</td>
+                        <td style="@HeatStyle(team.HighestWeeklyPoints, Rankings.Select(item => item.HighestWeeklyPoints))">@team.HighestWeeklyPoints.ToString("N2")</td>
+                        <td style="@HeatStyle(team.LowestWeeklyPoints, Rankings.Select(item => item.LowestWeeklyPoints))">@team.LowestWeeklyPoints.ToString("N2")</td>
+                        <td class="power-score" style="@HeatStyle(team.RawRankingScore, Rankings.Select(item => item.RawRankingScore))">@team.RawRankingScore.ToString("N2")</td>
                     </tr>
                 }
             </tbody>
@@ -33,4 +33,29 @@ else
 @code {
     [Parameter, EditorRequired]
     public IReadOnlyList<PowerRankingTeam> Rankings { get; set; } = [];
+
+    private static string? HeatStyle(decimal value, IEnumerable<decimal> values, bool reverse = false)
+    {
+        var samples = values.ToArray();
+        if (samples.Length == 0) return null;
+
+        var minimum = samples.Min();
+        var maximum = samples.Max();
+        if (minimum == maximum) return null;
+
+        var intensity = Math.Clamp((value - minimum) / (maximum - minimum), 0m, 1m);
+        if (reverse) intensity = 1m - intensity;
+        var lowerSegment = intensity <= 0.5m;
+        var segmentProgress = lowerSegment ? intensity * 2m : (intensity - 0.5m) * 2m;
+        var startRed = lowerSegment ? 246m : 248m;
+        var endRed = lowerSegment ? 248m : 178m;
+        var startGreen = lowerSegment ? 183m : 204m;
+        var endGreen = lowerSegment ? 204m : 218m;
+        var startBlue = lowerSegment ? 183m : 145m;
+        var endBlue = lowerSegment ? 145m : 180m;
+        var red = (int)Math.Round(startRed + (endRed - startRed) * segmentProgress);
+        var green = (int)Math.Round(startGreen + (endGreen - startGreen) * segmentProgress);
+        var blue = (int)Math.Round(startBlue + (endBlue - startBlue) * segmentProgress);
+        return $"background-color: rgb({red}, {green}, {blue});";
+    }
 }

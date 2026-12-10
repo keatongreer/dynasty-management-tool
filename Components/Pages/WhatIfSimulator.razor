@@ -13,6 +13,7 @@
             <h1>What-If Simulator</h1>
             <p>Choose future matchup results and see how they could change the league standings.</p>
         </div>
+        <LeagueBadge />
     </header>
 
     @if (league is null)
@@ -41,6 +42,7 @@
                             <option value="@week">Week @week</option>
                         }
                     </select>
+                    <button class="btn btn-outline-dark" @onclick="LoadWeekAsync" disabled="@busy">@(matchups.Count == 0 ? "Load matchups" : "Refresh matchups")</button>
                 </div>
             }
         </section>
@@ -59,6 +61,10 @@
         else if (busy)
         {
             <div class="alert alert-info">Loading Sleeper week @selectedWeek matchups…</div>
+        }
+        else if (matchups.Count == 0)
+        {
+            <div class="alert alert-info">Select a week and click Load matchups to retrieve the schedule from Sleeper.</div>
         }
 
         @if (matchups.Count > 0)
@@ -117,7 +123,6 @@
     private int selectedWeek;
     private bool busy;
     private bool hasCompleteRemainingSchedule;
-    private Task? refreshLoop;
 
     private int RegularSeasonEndWeek => league?.RegularSeasonEndWeek is > 0 and <= 18 ? league.RegularSeasonEndWeek : 18;
 
@@ -137,11 +142,8 @@
             if (AvailableWeeks.Count > 0)
             {
                 selectedWeek = Math.Clamp(Math.Max(latestCompletedWeek + 1, leagueWeek), AvailableWeeks[0], AvailableWeeks[^1]);
-                await LoadWeekAsync();
             }
         }
-
-        refreshLoop = RefreshPeriodicallyAsync(lifetime.Token);
     }
 
     private async Task RefreshStateAsync()
@@ -150,16 +152,23 @@
         league = state.CurrentLeague;
     }
 
-    private async Task OnWeekChangedAsync(ChangeEventArgs args)
+    private Task OnWeekChangedAsync(ChangeEventArgs args)
     {
         if (!int.TryParse(args.Value?.ToString(), out var week) || !AvailableWeeks.Contains(week))
         {
             errorMessage = "Select a valid regular-season week.";
-            return;
+            return Task.CompletedTask;
         }
 
         selectedWeek = week;
-        await LoadWeekAsync();
+        errorMessage = null;
+        matchups = [];
+        remainingMatchups = [];
+        selectedResults.Clear();
+        projectedStandings = [];
+        probabilityWarning = null;
+        hasCompleteRemainingSchedule = false;
+        return Task.CompletedTask;
     }
 
     private async Task LoadWeekAsync()
@@ -252,50 +261,9 @@
         }
     }
 
-    private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                await InvokeAsync(async () =>
-                {
-                    var previousLeagueId = league?.LeagueId;
-                    var previousSync = league?.LastSyncedAt;
-                    await RefreshStateAsync();
-                    if (league is not null && (league.LeagueId != previousLeagueId || league.LastSyncedAt > previousSync))
-                    {
-                        if (AvailableWeeks.Count > 0)
-                        {
-                            var availableWeek = AvailableWeeks.Contains(selectedWeek) ? selectedWeek : AvailableWeeks[0];
-                            selectedWeek = availableWeek;
-                            await LoadWeekAsync();
-                        }
-                        else
-                        {
-                            selectedWeek = 0;
-                            matchups = [];
-                            projectedStandings = [];
-                        }
-                    }
-                    StateHasChanged();
-                });
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
-
     public async ValueTask DisposeAsync()
     {
         await lifetime.CancelAsync();
-        if (refreshLoop is not null)
-        {
-            try { await refreshLoop; }
-            catch (OperationCanceledException) { }
-        }
         lifetime.Dispose();
     }
 }

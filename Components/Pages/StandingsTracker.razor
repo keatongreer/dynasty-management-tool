@@ -1,6 +1,5 @@
 @page "/standings"
 @rendermode InteractiveServer
-@implements IAsyncDisposable
 @inject LotteryStateStore StateStore
 
 <PageTitle>Standings Tracker</PageTitle>
@@ -12,6 +11,7 @@
             <h1>Standings Tracker</h1>
             <p>Follow every team’s cumulative league rank week by week through the regular season.</p>
         </div>
+        <LeagueBadge />
     </header>
 
     @if (league is null)
@@ -34,56 +34,17 @@
         </section>
 
         <LeagueStandingsByWeekGraph Snapshots="league.WeeklyStandings" />
-        <CurrentWeekStandingsGraph Snapshot="latestWeek" />
+        <CurrentWeekStandingsGraph Snapshot="latestWeek" LeagueTeams="league.Teams" />
     }
 </div>
 
 @code {
-    private LotteryAppState state = new();
     private SleeperLeague? league;
     private WeeklyStandingsSnapshot? latestWeek => league?.WeeklyStandings.OrderBy(snapshot => snapshot.Week).LastOrDefault();
-    private readonly CancellationTokenSource lifetime = new();
-    private Task? refreshLoop;
 
     protected override async Task OnInitializedAsync()
     {
-        await RefreshStateAsync();
-        refreshLoop = RefreshPeriodicallyAsync(lifetime.Token);
-    }
-
-    private async Task RefreshStateAsync()
-    {
-        state = await StateStore.GetStateAsync(lifetime.Token);
+        var state = await StateStore.GetStateAsync();
         league = state.CurrentLeague;
-    }
-
-    private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                await InvokeAsync(async () =>
-                {
-                    await RefreshStateAsync();
-                    StateHasChanged();
-                });
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await lifetime.CancelAsync();
-        if (refreshLoop is not null)
-        {
-            try { await refreshLoop; }
-            catch (OperationCanceledException) { }
-        }
-        lifetime.Dispose();
     }
 }

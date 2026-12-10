@@ -1,42 +1,43 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">Rookie Draft Lottery</a>
-    </div>
-</div>
+﻿<div class="nav-menu">
+    <input id="nav-menu-state" class="menu-state" type="checkbox" aria-label="Toggle navigation menu" aria-controls="primary-navigation" />
+    <label class="menu-toggle" for="nav-menu-state" aria-hidden="true" tabindex="-1">
+        <span></span>
+        <span></span>
+        <span></span>
+    </label>
+    <label class="nav-backdrop" for="nav-menu-state" aria-hidden="true"></label>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
-
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="nav flex-column">
+    <nav id="primary-navigation" class="nav-panel nav flex-column" aria-label="Main navigation">
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
+                <i class="fa-solid fa-house nav-icon" aria-hidden="true"></i> Home
             </NavLink>
         </div>
 
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="lottery">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Rookie Draft Lottery
+                <i class="fa-solid fa-ticket nav-icon" aria-hidden="true"></i> Rookie Draft Lottery
             </NavLink>
         </div>
 
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="standings">
-                <span class="bi bi-bar-chart-fill" aria-hidden="true"></span> Standings Tracker
+                <i class="fa-solid fa-ranking-star nav-icon" aria-hidden="true"></i> Standings Tracker
             </NavLink>
         </div>
 
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="power-rankings">
-                <span class="bi bi-trophy-fill" aria-hidden="true"></span> Power Rankings
+                <i class="fa-solid fa-dumbbell nav-icon" aria-hidden="true"></i> Power Rankings
             </NavLink>
         </div>
 
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="what-if">
-                <span class="bi bi-dice-5-fill" aria-hidden="true"></span> What-If Simulator
+                <i class="fa-solid fa-question nav-icon" aria-hidden="true"></i> What-If Simulator
             </NavLink>
         </div>
     </nav>
 </div>
+
 

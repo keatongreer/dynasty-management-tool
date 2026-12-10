@@ -14,10 +14,12 @@
             <div class="group-mark chart-mark"></div>
             <div><h2>Week @Snapshot.Week standings</h2><p>Current cumulative record and points through the latest completed week.</p></div>
         </div>
-        <div class="current-standings-graph" role="img" aria-label="Team points scored through week @Snapshot.Week, ordered by standings rank">
+        <div class="current-standings-graph" role="img" aria-label="Team points scored and max points for through week @Snapshot.Week, ordered by standings rank">
             @foreach (var team in OrderedTeams)
             {
+                var maxPointsFor = FindMpf(team.RosterId);
                 var barWidth = MaximumPointsFor == 0m ? 0m : team.PointsFor / MaximumPointsFor * 100m;
+                var mpfOffsetWidth = MaximumPointsFor == 0m || maxPointsFor is null ? 0m : Math.Max(0m, maxPointsFor.Value - team.PointsFor) / MaximumPointsFor * 100m;
                 <div class="current-standings-row">
                     <span class="current-standings-rank">#@team.StandingRank</span>
                     <div class="current-standings-team">
@@ -27,11 +29,16 @@
                         </div>
                         <div class="current-standings-bar-track" aria-hidden="true">
                             <div class="current-standings-bar" style="width:@(barWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%; background:@ColorFor(team.RosterId)"></div>
+                            @if (mpfOffsetWidth > 0m)
+                            {
+                                <div class="current-standings-mpf-offset" title="Max points for: @maxPointsFor.GetValueOrDefault().ToString("N2")" style="width:@(mpfOffsetWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%; background:@ColorFor(team.RosterId)"></div>
+                            }
                         </div>
                     </div>
                 </div>
             }
         </div>
+        <div class="current-standings-legend"><span><i class="current-standings-legend-solid"></i>Points for</span><span><i class="current-standings-legend-offset"></i>Max points for</span></div>
     }
 </section>
 
@@ -39,10 +46,17 @@
     [Parameter, EditorRequired]
     public WeeklyStandingsSnapshot? Snapshot { get; set; }
 
+    [Parameter]
+    public IReadOnlyList<SleeperTeam> LeagueTeams { get; set; } = [];
+
     private static readonly string[] Colors = ["#2f6b9a", "#e07a36", "#4c956c", "#b44c69", "#8064a2", "#c2a52c", "#347d83", "#d45c3d", "#68717e", "#a05a9c"];
 
     private List<WeeklyStandingTeam> OrderedTeams => Snapshot?.Teams.OrderBy(team => team.StandingRank).ToList() ?? [];
-    private decimal MaximumPointsFor => Snapshot?.Teams.Max(team => team.PointsFor) ?? 0m;
+    private decimal MaximumPointsFor => Snapshot is null ? 0m : Math.Max(
+        Snapshot.Teams.Max(team => team.PointsFor),
+        LeagueTeams.Where(team => team.Mpf.HasValue).Select(team => team.Mpf!.Value).DefaultIfEmpty(0m).Max());
+
+    private decimal? FindMpf(string rosterId) => LeagueTeams.FirstOrDefault(team => team.RosterId == rosterId)?.Mpf;
 
     private string ColorFor(string rosterId)
     {

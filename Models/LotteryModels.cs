@@ -4,6 +4,7 @@ public sealed class SleeperLeague
 {
     public string LeagueId { get; set; } = "";
     public string Name { get; set; } = "";
+    public string? Icon { get; set; }
     public string Season { get; set; } = "";
     public DateTime LastSyncedAt { get; set; }
     public string CurrentNflSeason { get; set; } = "";
@@ -121,6 +122,5 @@ public sealed class LotteryAppState
 {
     public SleeperLeague? CurrentLeague { get; set; }
     public decimal MpfLotteryWeight { get; set; } = 200m;
-    public List<ProjectionSnapshot> Projections { get; set; } = [];
     public List<OfficialLottery> OfficialLotteries { get; set; } = [];
 }
