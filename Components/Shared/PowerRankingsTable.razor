@@ -1,0 +1,36 @@
+@using DynastyManagementTool.Models
+
+@if (Rankings.Count == 0)
+{
+    <div class="standings-chart-empty">Power rankings will appear after at least one regular-season matchup week has completed.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table lottery-table power-rankings-table">
+            <thead>
+                <tr><th>Rank</th><th>Team</th><th>Record</th><th>Win %</th><th>Avg weekly points</th><th>High week</th><th>Low week</th><th>Raw ranking score</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var team in Rankings)
+                {
+                    <tr>
+                        <td class="rank-cell">#@team.Rank</td>
+                        <td><strong>@team.TeamName</strong></td>
+                        <td>@team.Wins-@team.Losses-@team.Ties</td>
+                        <td>@(team.WinPercentage.ToString("P1"))</td>
+                        <td>@team.AverageWeeklyPoints.ToString("N2")</td>
+                        <td>@team.HighestWeeklyPoints.ToString("N2")</td>
+                        <td>@team.LowestWeeklyPoints.ToString("N2")</td>
+                        <td class="power-score">@team.RawRankingScore.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PowerRankingTeam> Rankings { get; set; } = [];
+}

@@ -1,0 +1,115 @@
+@page "/power-rankings"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject LotteryStateStore StateStore
+
+<PageTitle>Power Rankings</PageTitle>
+
+<div class="lottery-shell">
+    <header class="lottery-header">
+        <div>
+            <div class="eyebrow">DYNASTY COMMISSIONER</div>
+            <h1>Power Rankings</h1>
+            <p>A points-and-results view of team performance through the current season.</p>
+        </div>
+    </header>
+
+    @if (league is null)
+    {
+        <section class="empty-state">
+            <div class="empty-icon">PR</div>
+            <h2>Connect a Sleeper league to see power rankings</h2>
+            <p>Power rankings use weekly matchup scores and records imported with your league data.</p>
+            <NavLink class="btn btn-dark mt-3" href="/lottery">Connect Sleeper league</NavLink>
+        </section>
+    }
+    else
+    {
+        <section class="league-connect">
+            <div class="connect-copy">
+                <strong>@league.Name</strong>
+                <span>Season @league.Season · @rankings.Count teams ranked</span>
+            </div>
+            <span class="sync-note mb-0">Last synced @league.LastSyncedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")</span>
+        </section>
+
+        @if (rankings.Count == 0)
+        {
+            <section class="empty-state compact">
+                <h2>No completed matchup weeks yet</h2>
+                <p>Rankings will populate after Sleeper reports the first completed week of regular-season matchups.</p>
+            </section>
+        }
+        else
+        {
+            <section class="lottery-group power-rankings-card">
+                <div class="group-heading">
+                    <div class="group-mark power-mark"></div>
+                    <div>
+                        <h2>Season power rankings</h2>
+                        <p>Sorted by the raw score formula; ties count as half a win.</p>
+                    </div>
+                    <span class="team-count">@league.WeeklyStandings.Count completed weeks</span>
+                </div>
+                <PowerRankingsTable Rankings="rankings" />
+            </section>
+
+            <section class="power-formula-card">
+                <h2>Ranking formula</h2>
+                <p><code>((average weekly points × 6) + ((highest weekly points + lowest weekly points) × 2) + (win percentage × 400)) ÷ 10</code></p>
+                <p class="muted-copy">Win percentage is calculated as (wins + 0.5 × ties) ÷ games played. The table shows the unrounded score to two decimal places.</p>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private LotteryAppState state = new();
+    private SleeperLeague? league;
+    private List<PowerRankingTeam> rankings = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private Task? refreshLoop;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshStateAsync();
+        refreshLoop = RefreshPeriodicallyAsync(lifetime.Token);
+    }
+
+    private async Task RefreshStateAsync()
+    {
+        state = await StateStore.GetStateAsync(lifetime.Token);
+        league = state.CurrentLeague;
+        rankings = league is null ? [] : PowerRankingCalculator.Calculate(league.WeeklyStandings);
+    }
+
+    private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await RefreshStateAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await lifetime.CancelAsync();
+        if (refreshLoop is not null)
+        {
+            try { await refreshLoop; }
+            catch (OperationCanceledException) { }
+        }
+        lifetime.Dispose();
+    }
+}

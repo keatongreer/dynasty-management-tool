@@ -1,0 +1,21 @@
+@using DynastyManagementTool.Models
+
+<section class="standings-chart-card standings-tracker-chart">
+    <div class="group-heading chart-heading">
+        <div class="group-mark chart-mark"></div>
+        <div>
+            <h2>League standings by week</h2>
+            <p>Each line follows one team’s cumulative standings rank.</p>
+        </div>
+        @if (Snapshots.Count > 0)
+        {
+            <span class="team-count">Weeks @Snapshots.Min(snapshot => snapshot.Week)–@Snapshots.Max(snapshot => snapshot.Week)</span>
+        }
+    </div>
+    <StandingsChart Snapshots="Snapshots" />
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WeeklyStandingsSnapshot> Snapshots { get; set; } = [];
+}

@@ -1,0 +1,301 @@
+@page "/what-if"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject LotteryStateStore StateStore
+@inject SleeperApiClient Sleeper
+
+<PageTitle>What-If Simulator</PageTitle>
+
+<div class="lottery-shell">
+    <header class="lottery-header">
+        <div>
+            <div class="eyebrow">DYNASTY COMMISSIONER</div>
+            <h1>What-If Simulator</h1>
+            <p>Choose future matchup results and see how they could change the league standings.</p>
+        </div>
+    </header>
+
+    @if (league is null)
+    {
+        <section class="empty-state">
+            <div class="empty-icon">?</div>
+            <h2>Connect a Sleeper league to run a what-if</h2>
+            <p>Matchups and current standings are loaded from the Sleeper league connected in the rookie lottery.</p>
+            <NavLink class="btn btn-dark mt-3" href="/lottery">Connect Sleeper league</NavLink>
+        </section>
+    }
+    else
+    {
+        <section class="league-connect">
+            <div class="connect-copy">
+                <strong>@league.Name</strong>
+                <span>Season @league.Season · Hypothetical results are not saved to league records</span>
+            </div>
+            @if (AvailableWeeks.Count > 0)
+            {
+                <div class="week-picker">
+                    <label for="scenario-week">Select week</label>
+                    <select id="scenario-week" class="form-select" value="@selectedWeek" @onchange="OnWeekChangedAsync" disabled="@busy">
+                        @foreach (var week in AvailableWeeks)
+                        {
+                            <option value="@week">Week @week</option>
+                        }
+                    </select>
+                </div>
+            }
+        </section>
+
+        @if (AvailableWeeks.Count == 0)
+        {
+            <section class="empty-state compact">
+                <h2>No future regular-season weeks available</h2>
+                <p>The imported league has completed its regular-season matchups. The simulator does not alter completed games.</p>
+            </section>
+        }
+        else if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="alert alert-danger" role="alert">@errorMessage</div>
+        }
+        else if (busy)
+        {
+            <div class="alert alert-info">Loading Sleeper week @selectedWeek matchups…</div>
+        }
+
+        @if (matchups.Count > 0)
+        {
+            <div class="what-if-grid">
+                <section class="lottery-group">
+                    <div class="group-heading">
+                        <div class="group-mark scenario-mark"></div>
+                        <div>
+                            <h2>Week @selectedWeek results</h2>
+                            <p>Select each matchup outcome. Results update the projected standings immediately.</p>
+                        </div>
+                        <span class="team-count">@selectedCount of @matchups.Count selected</span>
+                    </div>
+                    <FutureGameResultSelector Matchups="matchups" Teams="league.Teams" SelectedResults="selectedResults" OnResultChanged="SetResult" />
+                    <div class="scenario-actions">
+                        <button class="btn btn-outline-dark" @onclick="ClearResults" disabled="@(selectedCount == 0)">Clear selections</button>
+                    </div>
+                </section>
+
+                <section class="lottery-group projected-standings">
+                    <div class="group-heading">
+                        <div class="group-mark chart-mark"></div>
+                        <div>
+                            <h2>Projected standings after week @selectedWeek</h2>
+                            <p>Selected outcomes are applied; unselected matchups keep their prior records.</p>
+                        </div>
+                    </div>
+                    <ScenarioStandingsTable Standings="projectedStandings" />
+                    @if (baseline is null)
+                    {
+                        <p class="muted-copy scenario-note">No earlier completed week is available; this projection starts from a 0-0-0 record.</p>
+                    }
+                    <p class="muted-copy scenario-note">Playoff lock percentage is estimated from @FutureStandingsSimulator.PlayoffSimulationIterations.ToString("N0") season simulations: selected outcomes are fixed, each unresolved matchup is a 50/50 result, and current points are used for tiebreakers. Points scored are unchanged.</p>
+                    @if (!string.IsNullOrWhiteSpace(probabilityWarning))
+                    {
+                        <p class="muted-copy scenario-note probability-warning">Playoff lock percentages are unavailable: @probabilityWarning</p>
+                    }
+                </section>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private LotteryAppState state = new();
+    private SleeperLeague? league;
+    private List<FutureMatchup> matchups = [];
+    private List<FutureMatchup> remainingMatchups = [];
+    private List<WeeklyStandingTeam> projectedStandings = [];
+    private WeeklyStandingsSnapshot? baseline;
+    private readonly Dictionary<string, string> selectedResults = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource lifetime = new();
+    private string? errorMessage;
+    private string? probabilityWarning;
+    private int selectedWeek;
+    private bool busy;
+    private bool hasCompleteRemainingSchedule;
+    private Task? refreshLoop;
+
+    private int RegularSeasonEndWeek => league?.RegularSeasonEndWeek is > 0 and <= 18 ? league.RegularSeasonEndWeek : 18;
+
+    private List<int> AvailableWeeks => league is null ? [] :
+        Enumerable.Range(Math.Max(1, (league.WeeklyStandings.LastOrDefault()?.Week ?? 0) + 1),
+            Math.Max(0, RegularSeasonEndWeek - Math.Max(1, (league.WeeklyStandings.LastOrDefault()?.Week ?? 0) + 1) + 1)).ToList();
+
+    private int selectedCount => selectedResults.Count;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshStateAsync();
+        if (league is not null)
+        {
+            var latestCompletedWeek = league.WeeklyStandings.OrderBy(snapshot => snapshot.Week).LastOrDefault()?.Week ?? 0;
+            var leagueWeek = league.CurrentNflSeason == league.Season && league.CurrentNflWeek > 0 ? league.CurrentNflWeek : latestCompletedWeek + 1;
+            if (AvailableWeeks.Count > 0)
+            {
+                selectedWeek = Math.Clamp(Math.Max(latestCompletedWeek + 1, leagueWeek), AvailableWeeks[0], AvailableWeeks[^1]);
+                await LoadWeekAsync();
+            }
+        }
+
+        refreshLoop = RefreshPeriodicallyAsync(lifetime.Token);
+    }
+
+    private async Task RefreshStateAsync()
+    {
+        state = await StateStore.GetStateAsync(lifetime.Token);
+        league = state.CurrentLeague;
+    }
+
+    private async Task OnWeekChangedAsync(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var week) || !AvailableWeeks.Contains(week))
+        {
+            errorMessage = "Select a valid regular-season week.";
+            return;
+        }
+
+        selectedWeek = week;
+        await LoadWeekAsync();
+    }
+
+    private async Task LoadWeekAsync()
+    {
+        if (league is null || busy) return;
+        busy = true;
+        errorMessage = null;
+        matchups = [];
+        remainingMatchups = [];
+        selectedResults.Clear();
+        probabilityWarning = null;
+        hasCompleteRemainingSchedule = false;
+        try
+        {
+            matchups = await Sleeper.GetWeekMatchupsAsync(league.LeagueId, selectedWeek, league.Teams, lifetime.Token);
+            remainingMatchups.AddRange(matchups);
+            hasCompleteRemainingSchedule = true;
+            for (var week = AvailableWeeks[0]; week <= RegularSeasonEndWeek; week++)
+            {
+                if (week == selectedWeek)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var weekMatchups = await Sleeper.GetWeekMatchupsAsync(league.LeagueId, week, league.Teams, lifetime.Token);
+                    remainingMatchups.AddRange(weekMatchups);
+                }
+                catch (InvalidOperationException)
+                {
+                    hasCompleteRemainingSchedule = false;
+                    probabilityWarning = $"Sleeper has not provided the complete matchup schedule through week {week}.";
+                    break;
+                }
+            }
+
+            baseline = league.WeeklyStandings
+                .Where(snapshot => snapshot.Week < AvailableWeeks[0])
+                .OrderBy(snapshot => snapshot.Week)
+                .LastOrDefault();
+            UpdateProjectedStandings();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private Task SetResult(FutureGameResultSelector.MatchupResultChange change)
+    {
+        if (string.IsNullOrWhiteSpace(change.ResultRosterId))
+        {
+            selectedResults.Remove(change.MatchupId);
+        }
+        else
+        {
+            selectedResults[change.MatchupId] = change.ResultRosterId;
+        }
+
+        UpdateProjectedStandings();
+        return Task.CompletedTask;
+    }
+
+    private void ClearResults()
+    {
+        selectedResults.Clear();
+        UpdateProjectedStandings();
+    }
+
+    private void UpdateProjectedStandings()
+    {
+        if (league is null) return;
+        projectedStandings = FutureStandingsSimulator.Calculate(league.Teams, baseline, matchups, selectedResults);
+        if (hasCompleteRemainingSchedule)
+        {
+            var playoffProbabilities = FutureStandingsSimulator.CalculatePlayoffProbabilities(
+                league.Teams, baseline, remainingMatchups, selectedResults, selectedWeek);
+            foreach (var team in projectedStandings)
+            {
+                team.PlayoffLockPercentage = playoffProbabilities.GetValueOrDefault(team.RosterId);
+            }
+        }
+    }
+
+    private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await InvokeAsync(async () =>
+                {
+                    var previousLeagueId = league?.LeagueId;
+                    var previousSync = league?.LastSyncedAt;
+                    await RefreshStateAsync();
+                    if (league is not null && (league.LeagueId != previousLeagueId || league.LastSyncedAt > previousSync))
+                    {
+                        if (AvailableWeeks.Count > 0)
+                        {
+                            var availableWeek = AvailableWeeks.Contains(selectedWeek) ? selectedWeek : AvailableWeeks[0];
+                            selectedWeek = availableWeek;
+                            await LoadWeekAsync();
+                        }
+                        else
+                        {
+                            selectedWeek = 0;
+                            matchups = [];
+                            projectedStandings = [];
+                        }
+                    }
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await lifetime.CancelAsync();
+        if (refreshLoop is not null)
+        {
+            try { await refreshLoop; }
+            catch (OperationCanceledException) { }
+        }
+        lifetime.Dispose();
+    }
+}

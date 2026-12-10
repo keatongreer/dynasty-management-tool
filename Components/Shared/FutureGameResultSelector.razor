@@ -1,0 +1,52 @@
+@using DynastyManagementTool.Models
+
+@if (Matchups.Count == 0)
+{
+    <div class="standings-chart-empty">No matchup pairings are available for this week yet.</div>
+}
+else
+{
+    <div class="future-matchups">
+        @foreach (var matchup in Matchups)
+        {
+            var firstTeam = FindTeam(matchup.FirstRosterId);
+            var secondTeam = FindTeam(matchup.SecondRosterId);
+            <div class="future-matchup">
+                <button type="button" class="future-team-option @(GetSelectedResult(matchup.MatchupId) == matchup.FirstRosterId ? "selected" : "")" aria-label="Select @(firstTeam?.TeamName ?? "Unknown team") as the winner" aria-pressed="@(GetSelectedResult(matchup.MatchupId) == matchup.FirstRosterId)" @onclick="() => HandleResultChanged(matchup.MatchupId, matchup.FirstRosterId)">
+                    <strong>@(firstTeam?.TeamName ?? "Unknown team")</strong>
+                    <small>@firstTeam?.ManagerName</small>
+                    <span class="future-team-action">Select winner</span>
+                </button>
+                <button type="button" class="future-team-option @(GetSelectedResult(matchup.MatchupId) == matchup.SecondRosterId ? "selected" : "")" aria-label="Select @(secondTeam?.TeamName ?? "Unknown team") as the winner" aria-pressed="@(GetSelectedResult(matchup.MatchupId) == matchup.SecondRosterId)" @onclick="() => HandleResultChanged(matchup.MatchupId, matchup.SecondRosterId)">
+                    <strong>@(secondTeam?.TeamName ?? "Unknown team")</strong>
+                    <small>@secondTeam?.ManagerName</small>
+                    <span class="future-team-action">Select winner</span>
+                </button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<FutureMatchup> Matchups { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<SleeperTeam> Teams { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<string, string> SelectedResults { get; set; } = new Dictionary<string, string>();
+
+    [Parameter]
+    public EventCallback<MatchupResultChange> OnResultChanged { get; set; }
+
+    private SleeperTeam? FindTeam(string rosterId) => Teams.FirstOrDefault(team => team.RosterId == rosterId);
+
+    private string GetSelectedResult(string matchupId) =>
+        SelectedResults.TryGetValue(matchupId, out var result) ? result : "";
+
+    private Task HandleResultChanged(string matchupId, string resultRosterId) =>
+        OnResultChanged.InvokeAsync(new MatchupResultChange(matchupId, resultRosterId));
+
+    public sealed record MatchupResultChange(string MatchupId, string ResultRosterId);
+}

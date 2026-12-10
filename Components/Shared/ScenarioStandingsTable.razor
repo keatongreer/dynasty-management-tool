@@ -1,0 +1,24 @@
+@using DynastyManagementTool.Models
+
+<div class="table-responsive">
+    <table class="table lottery-table">
+        <thead><tr><th>Rank</th><th>Team</th><th>Record</th><th>Points For</th><th>Playoff lock</th></tr></thead>
+        <tbody>
+            @foreach (var team in Standings.OrderBy(team => team.StandingRank))
+            {
+                <tr>
+                    <td class="rank-cell">#@team.StandingRank</td>
+                    <td><strong>@team.TeamName</strong></td>
+                    <td>@team.Wins-@team.Losses-@team.Ties</td>
+                    <td>@team.PointsFor.ToString("N2")</td>
+                    <td class="playoff-lock-value">@(team.PlayoffLockPercentage is null ? "—" : $"{team.PlayoffLockPercentage.Value:0.0}%")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WeeklyStandingTeam> Standings { get; set; } = [];
+}

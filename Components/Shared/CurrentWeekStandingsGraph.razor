@@ -1,0 +1,55 @@
+@using DynastyManagementTool.Models
+
+<section class="lottery-group current-week-standings-graph">
+    @if (Snapshot is null || Snapshot.Teams.Count == 0)
+    {
+        <div class="group-heading">
+            <div class="group-mark chart-mark"></div>
+            <div><h2>Current week standings</h2><p>No completed weekly standings are available yet.</p></div>
+        </div>
+    }
+    else
+    {
+        <div class="group-heading">
+            <div class="group-mark chart-mark"></div>
+            <div><h2>Week @Snapshot.Week standings</h2><p>Current cumulative record and points through the latest completed week.</p></div>
+        </div>
+        <div class="current-standings-graph" role="img" aria-label="Team points scored through week @Snapshot.Week, ordered by standings rank">
+            @foreach (var team in OrderedTeams)
+            {
+                var barWidth = MaximumPointsFor == 0m ? 0m : team.PointsFor / MaximumPointsFor * 100m;
+                <div class="current-standings-row">
+                    <span class="current-standings-rank">#@team.StandingRank</span>
+                    <div class="current-standings-team">
+                        <div class="current-standings-label">
+                            <strong>@team.TeamName</strong>
+                            <span>@team.Wins-@team.Losses-@team.Ties · @team.PointsFor.ToString("N2") pts</span>
+                        </div>
+                        <div class="current-standings-bar-track" aria-hidden="true">
+                            <div class="current-standings-bar" style="width:@(barWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%; background:@ColorFor(team.RosterId)"></div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public WeeklyStandingsSnapshot? Snapshot { get; set; }
+
+    private static readonly string[] Colors = ["#2f6b9a", "#e07a36", "#4c956c", "#b44c69", "#8064a2", "#c2a52c", "#347d83", "#d45c3d", "#68717e", "#a05a9c"];
+
+    private List<WeeklyStandingTeam> OrderedTeams => Snapshot?.Teams.OrderBy(team => team.StandingRank).ToList() ?? [];
+    private decimal MaximumPointsFor => Snapshot?.Teams.Max(team => team.PointsFor) ?? 0m;
+
+    private string ColorFor(string rosterId)
+    {
+        var index = Snapshot?.Teams
+            .OrderBy(team => team.RosterId, StringComparer.Ordinal)
+            .ToList()
+            .FindIndex(team => team.RosterId == rosterId) ?? -1;
+        return Colors[Math.Max(0, index) % Colors.Length];
+    }
+}

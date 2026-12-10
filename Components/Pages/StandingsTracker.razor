@@ -1,0 +1,89 @@
+@page "/standings"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject LotteryStateStore StateStore
+
+<PageTitle>Standings Tracker</PageTitle>
+
+<div class="lottery-shell">
+    <header class="lottery-header">
+        <div>
+            <div class="eyebrow">DYNASTY COMMISSIONER</div>
+            <h1>Standings Tracker</h1>
+            <p>Follow every team’s cumulative league rank week by week through the regular season.</p>
+        </div>
+    </header>
+
+    @if (league is null)
+    {
+        <section class="empty-state">
+            <div class="empty-icon">↗</div>
+            <h2>Connect a Sleeper league to see standings</h2>
+            <p>Weekly standings are imported with your league data and updated on the regular sync schedule.</p>
+            <NavLink class="btn btn-dark mt-3" href="/lottery">Connect Sleeper league</NavLink>
+        </section>
+    }
+    else
+    {
+        <section class="league-connect">
+            <div class="connect-copy">
+                <strong>@league.Name</strong>
+                <span>Season @league.Season · @league.Teams.Count teams · @league.WeeklyStandings.Count completed weeks</span>
+            </div>
+            <span class="sync-note mb-0">Last synced @league.LastSyncedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")</span>
+        </section>
+
+        <LeagueStandingsByWeekGraph Snapshots="league.WeeklyStandings" />
+        <CurrentWeekStandingsGraph Snapshot="latestWeek" />
+    }
+</div>
+
+@code {
+    private LotteryAppState state = new();
+    private SleeperLeague? league;
+    private WeeklyStandingsSnapshot? latestWeek => league?.WeeklyStandings.OrderBy(snapshot => snapshot.Week).LastOrDefault();
+    private readonly CancellationTokenSource lifetime = new();
+    private Task? refreshLoop;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshStateAsync();
+        refreshLoop = RefreshPeriodicallyAsync(lifetime.Token);
+    }
+
+    private async Task RefreshStateAsync()
+    {
+        state = await StateStore.GetStateAsync(lifetime.Token);
+        league = state.CurrentLeague;
+    }
+
+    private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await RefreshStateAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await lifetime.CancelAsync();
+        if (refreshLoop is not null)
+        {
+            try { await refreshLoop; }
+            catch (OperationCanceledException) { }
+        }
+        lifetime.Dispose();
+    }
+}

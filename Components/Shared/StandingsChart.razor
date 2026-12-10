@@ -1,0 +1,85 @@
+@using DynastyManagementTool.Models
+
+@if (Snapshots.Count == 0)
+{
+    <div class="standings-chart-empty">Weekly standings will appear after Sleeper has completed at least one regular-season matchup week.</div>
+}
+else
+{
+    <div class="standings-chart-wrap">
+        <div class="standings-chart-plot">
+            <svg class="standings-chart" viewBox="0 0 920 340" role="img" aria-label="Team standings rank by week">
+                <foreignObject x="16" y="5" width="48" height="18"><div class="chart-axis-title">RANK</div></foreignObject>
+                @foreach (var rank in Enumerable.Range(1, TeamCount))
+                {
+                    var y = Y(rank);
+                    <line class="chart-gridline" x1="60" y1="@y" x2="900" y2="@y" />
+                    <foreignObject x="35" y="@(y - 9)" width="24" height="18"><div class="chart-axis-label chart-rank-label">@rank</div></foreignObject>
+                }
+                @foreach (var week in Snapshots)
+                {
+                    var x = X(week.Week);
+                    <foreignObject x="@(x - 24)" y="308" width="48" height="18"><div class="chart-axis-label chart-week-label">Wk @week.Week</div></foreignObject>
+                }
+                @foreach (var team in Teams)
+                {
+                    var points = GetPoints(team.RosterId);
+                    @if (points.Count > 0)
+                    {
+                        <polyline class="team-rank-line" points="@string.Join(" ", points.Select(point => $"{X(point.Week)},{Y(point.Rank)}"))" style="stroke:@ColorFor(team.RosterId)" />
+                        @foreach (var point in points)
+                        {
+                            <circle class="team-rank-point" cx="@X(point.Week)" cy="@Y(point.Rank)" r="4" style="fill:@ColorFor(team.RosterId)">
+                                <title>@team.TeamName · Week @point.Week · Rank #@point.Rank</title>
+                            </circle>
+                        }
+                    }
+                }
+            </svg>
+        </div>
+        <div class="standings-chart-legend">
+            @foreach (var team in Teams)
+            {
+                <span class="standings-legend-item"><span class="legend-swatch" style="background:@ColorFor(team.RosterId)"></span>@team.TeamName</span>
+            }
+        </div>
+        <p class="standings-chart-caption">Ranked by cumulative wins, then ties and points scored. Hover a point to see its week and rank.</p>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WeeklyStandingsSnapshot> Snapshots { get; set; } = [];
+
+    private static readonly string[] Colors = ["#2f6b9a", "#e07a36", "#4c956c", "#b44c69", "#8064a2", "#c2a52c", "#347d83", "#d45c3d", "#68717e", "#a05a9c"];
+
+    private int TeamCount => Math.Max(1, Teams.Count);
+    private List<WeeklyStandingTeam> Teams => Snapshots.SelectMany(snapshot => snapshot.Teams)
+        .GroupBy(team => team.RosterId, StringComparer.Ordinal)
+        .Select(group => group.First())
+        .OrderBy(team => team.RosterId, StringComparer.Ordinal)
+        .ToList();
+
+    private List<(int Week, int Rank)> GetPoints(string rosterId) => Snapshots
+        .SelectMany(snapshot => snapshot.Teams
+            .Where(team => team.RosterId == rosterId)
+            .Select(team => (snapshot.Week, team.StandingRank)))
+        .OrderBy(point => point.Week)
+        .Select(point => (point.Week, point.StandingRank))
+        .ToList();
+
+    private double X(int week)
+    {
+        var first = Snapshots[0].Week;
+        var last = Snapshots[^1].Week;
+        return last == first ? 480 : 72 + (week - first) * 810d / (last - first);
+    }
+
+    private double Y(int rank) => 34 + (rank - 1) * 264d / Math.Max(1, TeamCount - 1);
+
+    private string ColorFor(string rosterId)
+    {
+        var index = Teams.FindIndex(team => team.RosterId == rosterId);
+        return Colors[index % Colors.Length];
+    }
+}

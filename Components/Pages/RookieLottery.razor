@@ -1,0 +1,562 @@
+@page "/lottery"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject SleeperApiClient Sleeper
+@inject LotteryStateStore StateStore
+@inject IJSRuntime JS
+
+<PageTitle>Rookie Draft Lottery</PageTitle>
+
+<div class="lottery-shell">
+    <header class="lottery-header">
+        <div>
+            <div class="eyebrow">DYNASTY COMMISSIONER</div>
+            <h1>Rookie Draft Lottery</h1>
+            <p>Track projected rookie picks, verify postseason eligibility, and run a transparent weighted lottery.</p>
+        </div>
+        <span class="status-pill @(league is null ? "status-muted" : "")">
+            <span class="status-dot"></span>@(league is null ? "Not connected" : FinalEligibilityAvailable ? "Postseason results · final eligibility" : "Projected · Sleeper synced")
+        </span>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+    }
+
+    <nav class="lottery-tabs" aria-label="Lottery views">
+        <button class="tab-button @(activeTab == "live" ? "active" : "")" @onclick='() => activeTab = "live"'>Live tracker</button>
+        <button class="tab-button @(activeTab == "official" ? "active" : "")" @onclick='() => activeTab = "official"'>Official lottery</button>
+        <button class="tab-button @(activeTab == "history" ? "active" : "")" @onclick='() => activeTab = "history"'>History <span class="tab-count">@state.OfficialLotteries.Count</span></button>
+    </nav>
+
+    @if (activeTab == "live")
+    {
+        @if (league is null)
+        {
+            <section class="empty-state">
+                <div class="empty-icon">01</div>
+                <h2>Your live lottery tracker starts here</h2>
+                <p>Connect a Sleeper league from the <NavLink href="/">home page</NavLink> to view standings, MPF, eligibility, entries, and first-pick odds.</p>
+            </section>
+        }
+        else
+        {
+            <div class="section-heading">
+                <div>
+                    <h2>Projected rookie draft order</h2>
+                    <p>Standings ordered by wins, ties, then points scored; unresolved cutoff ties are flagged for commissioner review.</p>
+                </div>
+                <button class="btn btn-outline-dark refresh-button" @onclick="RefreshLeagueAsync" disabled="@busy">↻ &nbsp;Refresh now</button>
+            </div>
+            <div class="sync-note"><span class="sync-check">✓</span> Last synchronized @league.LastSyncedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") <span class="sync-source">Sleeper API · scheduled every 15 minutes</span></div>
+            @if (FinalEligibilityAvailable)
+            {
+                <div class="alert alert-success">Completed postseason results detected. Final eligibility is available in the Official Lottery view.</div>
+            }
+
+            @if (projection?.Warnings.Count > 0)
+            {
+                <div class="alert alert-warning projection-warnings">
+                    <strong>Commissioner review needed</strong>
+                    <ul>@foreach (var warning in projection.Warnings) { <li>@warning</li> }</ul>
+                </div>
+            }
+
+            <section class="standings-chart-card">
+                <div class="group-heading chart-heading">
+                    <div class="group-mark chart-mark"></div>
+                    <div><h3>Standings by week</h3><p>Track each team’s cumulative rank through the regular season.</p></div>
+                    @if (league.WeeklyStandings.Count > 0)
+                    {
+                        <span class="team-count">Weeks 1–@league.WeeklyStandings[^1].Week</span>
+                    }
+                </div>
+                <StandingsChart Snapshots="league.WeeklyStandings" />
+            </section>
+
+            <section class="league-connect">
+                <div class="connect-copy">
+                    <strong>MPF lottery weight</strong>
+                    <span>Controls how strongly MPF differences affect lottery odds.</span>
+                </div>
+                <div class="week-picker">
+                    <label for="mpf-lottery-weight">Weight</label>
+                    <select id="mpf-lottery-weight" class="form-select" value="@state.MpfLotteryWeight" @onchange="OnMpfLotteryWeightChangedAsync" disabled="@busy">
+                        <option value="100">Heavy (100)</option>
+                        <option value="200">Medium (200)</option>
+                        <option value="300">Light (300)</option>
+                    </select>
+                </div>
+            </section>
+
+            @foreach (var groupName in new[] { "Exempt", "Playoff", "Losers" })
+            {
+                var groupTeams = TeamsForGroup(groupName);
+                <section class="lottery-group">
+                    <div class="group-heading">
+                        <div class="group-mark @GroupCss(groupName)"></div>
+                        <div>
+                            <h3>@GroupTitle(groupName)</h3>
+                            <p>@GroupDescription(groupName)</p>
+                        </div>
+                        <span class="team-count">@groupTeams.Count teams</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table lottery-table">
+                            <thead><tr><th>Standing</th><th>Team / manager</th><th>Record</th><th>Points scored</th><th>Max points for</th><th>Lottery entries</th><th>First-pick odds</th></tr></thead>
+                            <tbody>
+                                @foreach (var team in groupTeams)
+                                {
+                                    <tr>
+                                                                    <td class="rank-cell">@(team.StandingRank == 0 ? "—" : $"#{team.StandingRank}")</td>
+                                                                    <td><strong>@team.TeamName</strong><small>@team.ManagerName</small></td>
+                                                                    <td>@(team.Wins?.ToString() ?? "—")-@(team.Losses?.ToString() ?? "—")-@(team.Ties?.ToString() ?? "—")</td>
+                                                                    <td>@FormatPoints(team.PointsFor)</td>
+                                        <td>@FormatPoints(team.Mpf)</td>
+                                        <td>@(groupName == "Exempt" ? "—" : FormatEntries(team.DisplayEntries))</td>
+                                        <td>@(groupName == "Exempt" ? "—" : FormatOdds(team.FirstPickProbability))</td>
+                                    </tr>
+                                }
+                                @if (groupTeams.Count == 0)
+                                {
+                                    <tr><td colspan="7" class="empty-row">No teams in this section.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+            @if (state.Projections.Count(item => item.LeagueId == league.LeagueId && item.Season == league.Season) > 1)
+            {
+                <details class="history-card projection-history">
+                    <summary><span><strong>Projection history</strong><small>Recent snapshots of standings, eligibility, and lottery odds</small></span><span class="history-count">@state.Projections.Count(item => item.LeagueId == league.LeagueId && item.Season == league.Season) snapshots</span></summary>
+                    <div class="history-content">
+                        @foreach (var savedProjection in state.Projections.Where(item => item.LeagueId == league.LeagueId && item.Season == league.Season).TakeLast(12).OrderByDescending(item => item.CreatedAt))
+                        {
+                            <details class="projection-snapshot">
+                                <summary><strong>@savedProjection.CreatedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")</strong><span>@MpfWeightLabel(savedProjection.MpfConstant) MPF weight (@savedProjection.MpfConstant) · @savedProjection.Teams.Count teams · @savedProjection.Warnings.Count review flags</span></summary>
+                                <div class="table-responsive"><table class="table lottery-table"><thead><tr><th>Standing</th><th>Team</th><th>Eligibility</th><th>MPF</th><th>Raw entries</th><th>First-pick odds</th></tr></thead><tbody>
+                                    @foreach (var savedTeam in savedProjection.Teams.OrderBy(team => team.StandingRank))
+                                    {
+                                        <tr><td>#@savedTeam.StandingRank</td><td>@savedTeam.TeamName</td><td>@savedTeam.LotteryGroup</td><td>@FormatPoints(savedTeam.Mpf)</td><td>@savedTeam.RawEntries?.ToString("0.####")</td><td>@FormatOdds(savedTeam.FirstPickProbability)</td></tr>
+                                    }
+                                </tbody></table></div>
+                                @if (savedProjection.Warnings.Count > 0) { <p class="muted-copy">@string.Join(" ", savedProjection.Warnings)</p> }
+                            </details>
+                        }
+                    </div>
+                </details>
+            }
+        }
+    }
+    else if (activeTab == "official")
+    {
+        <div class="section-heading">
+            <div>
+                <h2>Postseason eligibility</h2>
+                <p>Official lottery eligibility comes only from the Sleeper winners bracket, not regular-season standings.</p>
+            </div>
+        </div>
+        @if (league is null)
+        {
+            <section class="empty-state compact"><h2>Connect a league first</h2><p>Import a Sleeper league to inspect its postseason bracket.</p></section>
+        }
+        else
+        {
+            var currentRecord = GetCurrentOfficialRecord();
+            var officialErrors = LotteryCalculator.ValidateOfficial(league, out var championId, out var runnerUpId);
+            var eligibleTeams = currentRecord?.Teams ?? (officialErrors.Count == 0
+               ? LotteryCalculator.BuildFinalTeams(league, championId!, runnerUpId!, state.MpfLotteryWeight)
+               : new List<SleeperTeam>());
+            var finalChampionId = currentRecord?.ChampionRosterId ?? championId;
+            var finalRunnerUpId = currentRecord?.RunnerUpRosterId ?? runnerUpId;
+            var officialReady = currentRecord is not null || officialErrors.Count == 0;
+            <section class="validation-card @(officialReady ? "validation-good" : "validation-review")">
+                <div class="validation-icon">@(officialReady ? "✓" : "!")</div>
+                <div>
+                    <strong>@(currentRecord is not null ? "Official inputs frozen at first draw" : officialReady ? "Bracket validation passed" : "Official lottery unavailable")</strong>
+                    @if (officialReady)
+                    {
+                        <p>@(currentRecord is not null
+                            ? $"Saved participant data and completed draws are retained regardless of later Sleeper updates. MPF weight: {MpfWeightLabel(currentRecord.MpfConstant)} ({currentRecord.MpfConstant})."
+                            : $"Six playoff teams and a unique champion and runner-up were identified. MPF weight: {MpfWeightLabel(state.MpfLotteryWeight)} ({state.MpfLotteryWeight}).")</p>
+                    }
+                    else
+                    {
+                        <ul>@foreach (var issue in officialErrors) { <li>@issue</li> }</ul>
+                    }
+                </div>
+            </section>
+
+            @if (officialReady)
+            {
+                <div class="official-summary">
+                    <div><span>Champion · 1.10</span><strong>@FindTeam(eligibleTeams, finalChampionId!)?.TeamName</strong></div>
+                    <div><span>Runner-up · 1.09</span><strong>@FindTeam(eligibleTeams, finalRunnerUpId!)?.TeamName</strong></div>
+                </div>
+                @foreach (var groupName in new[] { "Losers", "Playoff" })
+                {
+                    var firstPick = groupName == "Losers" ? 1 : 5;
+                    var draw = groupName == "Losers" ? currentRecord?.LosersDraw : currentRecord?.PlayoffDraw;
+                    var groupTeams = eligibleTeams.Where(team => team.LotteryGroup == groupName).OrderByDescending(team => team.FirstPickProbability).ToList();
+                    <section class="lottery-group">
+                        <div class="official-group-heading">
+                            <div><h3>@(groupName == "Losers" ? "Losers lottery · 1.01–1.04" : "Playoff lottery · 1.05–1.08")</h3><p>Final eligibility from playoff results · odds are for pick 1.@(firstPick.ToString("00"))</p></div>
+                            <button class="btn btn-dark" @onclick="() => ExecuteDrawAsync(groupName, eligibleTeams, finalChampionId!, finalRunnerUpId!)" disabled="@(!officialReady || busy || draw?.Count == 4 || currentRecord?.PublishedAt is not null)">
+                                @(draw?.Count == 4 ? "Lottery complete" : $"Execute {groupName.ToLowerInvariant()} draw")
+                            </button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table lottery-table">
+                                <thead><tr><th>Team / manager</th><th>Max points for</th><th>Lottery entries</th><th>First-pick odds</th>@if (draw?.Count == 4) { <th>Draft pick</th> }</tr></thead>
+                                <tbody>@foreach (var team in groupTeams)
+                                {
+                                    var result = draw?.FirstOrDefault(item => item.RosterId == team.RosterId);
+                                    <tr><td><strong>@team.TeamName</strong><small>@team.ManagerName</small></td><td>@FormatPoints(team.Mpf)</td><td>@FormatEntries(team.DisplayEntries)</td><td>@FormatOdds(team.FirstPickProbability)</td>@if (draw?.Count == 4) { <td class="pick-result">@(result is null ? "—" : $"1.{result.PickNumber:00}")</td> }</tr>
+                                }</tbody>
+                            </table>
+                        </div>
+                    </section>
+                }
+                @if (currentRecord is not null)
+                {
+                    <section class="final-order-card">
+                        <div class="section-heading">
+                            <div><h3>Draft order</h3><p>Draws are saved permanently and will not be recalculated from later Sleeper updates.</p></div>
+                            <button class="btn btn-outline-dark" @onclick="PublishAsync" disabled="@(!IsOrderComplete(currentRecord) || currentRecord.PublishedAt is not null)">@(currentRecord.PublishedAt is null ? "Publish final order" : "Published")</button>
+                        </div>
+                        @if (currentRecord.PublishedAt is not null)
+                        {
+                            <p class="published-note">Published @currentRecord.PublishedAt.Value.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")</p>
+                        }
+                        @if (IsOrderComplete(currentRecord))
+                        {
+                            <div class="order-grid">
+                                @foreach (var pick in GetDraftOrder(currentRecord))
+                                {
+                                    <div class="order-pick"><span>1.@pick.PickNumber.ToString("00")</span><strong>@pick.TeamName</strong><small>@pick.Source</small></div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="muted-copy">Run both independent lotteries to complete the 10-team draft order. Completed draws are retained if you leave this page.</p>
+                        }
+                    </section>
+                }
+            }
+        }
+    }
+    else
+    {
+        <div class="section-heading">
+            <div><h2>Lottery history</h2><p>Saved official draw inputs, results, and publication status.</p></div>
+        </div>
+        @if (state.OfficialLotteries.Count == 0)
+        {
+            <section class="empty-state compact"><h2>No official lottery records yet</h2><p>Completed draws will appear here with the MPF and odds used at execution time.</p></section>
+        }
+        else
+        {
+            @foreach (var record in state.OfficialLotteries.OrderByDescending(item => item.CreatedAt))
+            {
+                <details class="history-card">
+                    <summary>
+                        <span><strong>@(league?.Name ?? $"Sleeper League {record.LeagueId}") · @record.Season season</strong><small>@MpfWeightLabel(record.MpfConstant) MPF weight (@record.MpfConstant) · Created @record.CreatedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") · @(record.PublishedAt is null ? "Not published" : "Published")</small></span>
+                        <span class="history-count">@((record.LosersDraw.Count + record.PlayoffDraw.Count) / 4) / 2 draws</span>
+                    </summary>
+                    <div class="history-content">
+                        <h3>Lottery inputs</h3>
+                        <div class="table-responsive">
+                            <table class="table lottery-table">
+                                <thead><tr><th>Team</th><th>Group</th><th>MPF</th><th>Raw entries</th><th>Displayed entries</th><th>First-pick odds</th></tr></thead>
+                                <tbody>
+                                    @foreach (var team in record.Teams.OrderBy(team => team.LotteryGroup).ThenBy(team => team.TeamName))
+                                    {
+                                        <tr><td>@team.TeamName</td><td>@team.LotteryGroup</td><td>@FormatPoints(team.Mpf)</td><td>@team.RawEntries?.ToString("0.####")</td><td>@FormatEntries(team.DisplayEntries)</td><td>@FormatOdds(team.FirstPickProbability)</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <h3>Saved draft order</h3>
+                        <div class="order-grid">
+                            @foreach (var pick in GetDraftOrder(record))
+                            {
+                                <div class="order-pick"><span>1.@pick.PickNumber.ToString("00")</span><strong>@pick.TeamName</strong><small>@pick.Source</small></div>
+                            }
+                        </div>
+                    </div>
+                </details>
+            }
+        }
+    }
+</div>
+
+@code {
+    private LotteryAppState state = new();
+    private SleeperLeague? league;
+    private ProjectionSnapshot? projection;
+    private string activeTab = "live";
+    private string? errorMessage;
+    private bool busy;
+    private readonly CancellationTokenSource lifetime = new();
+    private Task? syncLoop;
+
+    protected override async Task OnInitializedAsync()
+    {
+        state = await StateStore.GetStateAsync(lifetime.Token);
+        league = state.CurrentLeague;
+        projection = state.Projections.LastOrDefault(item => item.LeagueId == league?.LeagueId && item.Season == league?.Season);
+        syncLoop = RunAutoSyncAsync(lifetime.Token);
+        if (league is not null && DateTime.UtcNow - league.LastSyncedAt >= TimeSpan.FromMinutes(15))
+        {
+            await RefreshLeagueAsync();
+        }
+    }
+
+    private Task RefreshLeagueAsync() => league is null ? Task.CompletedTask : SyncLeagueAsync(league.LeagueId);
+
+    private async Task OnMpfLotteryWeightChangedAsync(ChangeEventArgs args)
+    {
+        if (!decimal.TryParse(args.Value?.ToString(), out var mpfConstant) ||
+            !LotteryCalculator.SupportedMpfConstants.Contains(mpfConstant))
+        {
+            errorMessage = "Select Heavy (100), Medium (200), or Light (300) for the MPF lottery weight.";
+            return;
+        }
+
+        state.MpfLotteryWeight = mpfConstant;
+        errorMessage = null;
+        try
+        {
+            if (league is not null)
+            {
+                projection = LotteryCalculator.CreateProjection(league, mpfConstant);
+                state.Projections.Add(projection);
+            }
+            await StateStore.SaveAsync(state, lifetime.Token);
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+        }
+    }
+
+    private async Task SyncLeagueAsync(string leagueId)
+    {
+        if (busy) return;
+        busy = true;
+        errorMessage = null;
+        try
+        {
+            var imported = await Sleeper.ImportLeagueAsync(leagueId, lifetime.Token);
+            if (imported.Teams.Select(team => team.RosterId).Distinct(StringComparer.Ordinal).Count() != imported.Teams.Count)
+            {
+                throw new InvalidDataException("Sleeper returned duplicate roster IDs; the league cannot be synchronized safely.");
+            }
+
+            var newProjection = LotteryCalculator.CreateProjection(imported, state.MpfLotteryWeight);
+            league = imported;
+            projection = newProjection;
+            state.CurrentLeague = imported;
+            state.Projections.Add(newProjection);
+            await StateStore.SaveAsync(state, lifetime.Token);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RunAutoSyncAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await InvokeAsync(AutoSyncCurrentAsync);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task AutoSyncCurrentAsync()
+    {
+        if (busy || league is null) return;
+        try
+        {
+            var latestState = await StateStore.GetStateAsync(lifetime.Token);
+            var latestLeague = latestState.CurrentLeague;
+            if (latestLeague is not null &&
+                (latestLeague.LeagueId != league.LeagueId || latestLeague.LastSyncedAt > league.LastSyncedAt))
+            {
+                state = latestState;
+                league = latestLeague;
+                projection = state.Projections.LastOrDefault(item => item.LeagueId == league.LeagueId && item.Season == league.Season);
+                errorMessage = null;
+                StateHasChanged();
+                return;
+            }
+
+            if (DateTime.UtcNow - league.LastSyncedAt >= TimeSpan.FromMinutes(15))
+            {
+                await RefreshLeagueAsync();
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ExecuteDrawAsync(string groupName, List<SleeperTeam> eligibleTeams, string championId, string runnerUpId)
+    {
+        if (league is null || busy) return;
+        var record = GetCurrentOfficialRecord();
+        if (record is null)
+        {
+            var validation = LotteryCalculator.ValidateOfficial(league, out _, out _);
+            if (validation.Count > 0)
+            {
+                errorMessage = string.Join(" ", validation);
+                return;
+            }
+        }
+
+        var pickRange = groupName == "Losers" ? "1.01–1.04" : "1.05–1.08";
+        busy = true;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("confirm", $"Execute the {groupName.ToLowerInvariant()} lottery for picks {pickRange}? This draw is permanent and cannot be rerun.")) return;
+            errorMessage = null;
+            record ??= new OfficialLottery
+            {
+                LeagueId = league.LeagueId,
+                Season = league.Season,
+                CreatedAt = DateTime.UtcNow,
+                ChampionRosterId = championId,
+                RunnerUpRosterId = runnerUpId,
+                Teams = eligibleTeams.Select(LotteryCalculator.CloneTeam).ToList(),
+                MpfConstant = state.MpfLotteryWeight
+            };
+            if (record.PublishedAt is not null)
+            {
+                throw new InvalidOperationException("This draft order has already been published.");
+            }
+
+            var destination = groupName == "Losers" ? record.LosersDraw : record.PlayoffDraw;
+            if (destination.Count > 0)
+            {
+                throw new InvalidOperationException("This lottery has already been executed and cannot be rerun.");
+            }
+
+            var participants = record.Teams.Where(team => team.LotteryGroup == groupName).ToList();
+            destination.AddRange(LotteryCalculator.DrawGroup(participants, groupName == "Losers" ? 1 : 5));
+            if (!state.OfficialLotteries.Contains(record)) state.OfficialLotteries.Add(record);
+            await StateStore.SaveAsync(state, lifetime.Token);
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task PublishAsync()
+    {
+        var record = GetCurrentOfficialRecord();
+        if (record is null || busy || record.PublishedAt is not null || !IsOrderComplete(record)) return;
+
+        busy = true;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("confirm", "Publish the completed 10-team rookie draft order?")) return;
+            var picks = GetDraftOrder(record);
+            var expectedPicks = Enumerable.Range(1, 10);
+            if (picks.Count != 10 || picks.Select(pick => pick.RosterId).Distinct(StringComparer.Ordinal).Count() != 10 ||
+                !picks.Select(pick => pick.PickNumber).OrderBy(number => number).SequenceEqual(expectedPicks))
+            {
+                throw new InvalidOperationException("The draft order must contain exactly 10 unique teams assigned to picks 1.01 through 1.10 before it can be published.");
+            }
+
+            record.PublishedAt = DateTime.UtcNow;
+            await StateStore.SaveAsync(state, lifetime.Token);
+            errorMessage = null;
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private List<SleeperTeam> TeamsForGroup(string groupName) =>
+        projection?.Teams.Where(team => team.LotteryGroup == groupName).OrderBy(team => team.StandingRank).ToList() ?? [];
+
+    private OfficialLottery? GetCurrentOfficialRecord() => league is null ? null : state.OfficialLotteries
+        .FirstOrDefault(record => record.LeagueId == league.LeagueId && record.Season == league.Season);
+
+    private bool FinalEligibilityAvailable => league is not null &&
+        LotteryCalculator.ValidateOfficial(league, out _, out _).Count == 0;
+
+    private static SleeperTeam? FindTeam(IEnumerable<SleeperTeam> teams, string rosterId) => teams.FirstOrDefault(team => team.RosterId == rosterId);
+
+    private static bool IsOrderComplete(OfficialLottery record) => record.LosersDraw.Count == 4 && record.PlayoffDraw.Count == 4;
+
+    private static List<(int PickNumber, string RosterId, string TeamName, string Source)> GetDraftOrder(OfficialLottery record)
+    {
+        var picks = new List<(int, string, string, string)>();
+        foreach (var draw in record.LosersDraw.Concat(record.PlayoffDraw).OrderBy(item => item.PickNumber))
+        {
+            var team = FindTeam(record.Teams, draw.RosterId);
+            if (team is not null) picks.Add((draw.PickNumber, team.RosterId, team.TeamName, "Lottery"));
+        }
+
+        var runnerUp = FindTeam(record.Teams, record.RunnerUpRosterId);
+        var champion = FindTeam(record.Teams, record.ChampionRosterId);
+        if (runnerUp is not null) picks.Add((9, runnerUp.RosterId, runnerUp.TeamName, "Runner-up"));
+        if (champion is not null) picks.Add((10, champion.RosterId, champion.TeamName, "Champion"));
+        return picks;
+    }
+
+    private static string MpfWeightLabel(decimal value) => value switch { 100m => "Heavy", 200m => "Medium", 300m => "Light", _ => value.ToString() };
+    private static string FormatPoints(decimal? value) => value?.ToString("N2") ?? "Missing";
+    private static string FormatEntries(decimal? value) => value?.ToString("N0") ?? "—";
+    private static string FormatOdds(decimal? value) => value is null ? "—" : $"{value.Value:0.00}%";
+    private static string GroupCss(string group) => group.ToLowerInvariant();
+    private static string GroupTitle(string group) => group switch { "Exempt" => "Exempt", "Playoff" => "Projected playoff lottery", _ => "Projected losers lottery" };
+    private static string GroupDescription(string group) => group switch { "Exempt" => "Current standings · top two teams are not in the projected lottery", "Playoff" => "Current standings · positions 3–6 · projected picks 1.05–1.08", _ => "Current standings · positions 7–10 · projected picks 1.01–1.04" };
+
+    public async ValueTask DisposeAsync()
+    {
+        await lifetime.CancelAsync();
+        if (syncLoop is not null)
+        {
+            try { await syncLoop; }
+            catch (OperationCanceledException) { }
+        }
+        lifetime.Dispose();
+    }
+}

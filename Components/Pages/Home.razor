@@ -1,0 +1,100 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject SleeperApiClient Sleeper
+@inject LotteryStateStore StateStore
+
+<PageTitle>Select League</PageTitle>
+
+<div class="lottery-shell">
+    <header class="lottery-header">
+        <div>
+            <div class="eyebrow">DYNASTY COMMISSIONER</div>
+            <h1>Select a Sleeper league</h1>
+            <p>Enter a league ID to connect or switch the league used by the commissioner tools.</p>
+        </div>
+    </header>
+
+    <section class="league-connect">
+        <div class="connect-copy">
+            <strong>@(league is null ? "Connect your Sleeper league" : league.Name)</strong>
+            <span>@(league is null ? "Import league managers, standings, and potential points." : $"Season {league.Season} · {league.Teams.Count} rosters connected")</span>
+        </div>
+        <div class="connect-controls">
+            <input class="form-control league-id-input" @bind="leagueInput" placeholder="Sleeper league ID" aria-label="Sleeper league ID" disabled="@busy" />
+            <button class="btn btn-dark" @onclick="ImportLeagueAsync" disabled="@(busy || string.IsNullOrWhiteSpace(leagueInput))">
+                @(busy ? "Connecting…" : league is null ? "Connect league" : "Switch / refresh")
+            </button>
+        </div>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private SleeperLeague? league;
+    private string leagueInput = "";
+    private string? errorMessage;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await StateStore.GetStateAsync(lifetime.Token);
+        league = state.CurrentLeague;
+        leagueInput = league?.LeagueId ?? "";
+    }
+
+    private async Task ImportLeagueAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(leagueInput))
+        {
+            errorMessage = "Enter a Sleeper league ID to continue.";
+            return;
+        }
+
+        busy = true;
+        errorMessage = null;
+        try
+        {
+            var imported = await Sleeper.ImportLeagueAsync(leagueInput.Trim(), lifetime.Token);
+            if (imported.Teams.Select(team => team.RosterId).Distinct(StringComparer.Ordinal).Count() != imported.Teams.Count)
+            {
+                throw new InvalidDataException("Sleeper returned duplicate roster IDs; the league cannot be synchronized safely.");
+            }
+
+            var state = await StateStore.GetStateAsync(lifetime.Token);
+            state.CurrentLeague = imported;
+            state.Projections.Add(LotteryCalculator.CreateProjection(imported, state.MpfLotteryWeight));
+            await StateStore.SaveAsync(state, lifetime.Token);
+            league = imported;
+            leagueInput = imported.LeagueId;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
