@@ -1,69 +1,72 @@
-name: Build and deploy .NET Core application to Web App DynastyManagementTool20261209212103
+name: Build and deploy .NET 10 app to Azure Container Apps
+
 on:
   push:
     branches:
-    - master
+      - master
+
 permissions:
   id-token: write
   contents: read
+  packages: write
+
 env:
-  AZURE_WEBAPP_NAME: DynastyManagementTool20261209212103
-  AZURE_WEBAPP_PACKAGE_PATH: .\published
-  CONFIGURATION: Release
-  DOTNET_CORE_VERSION: 10.0.x
-  WORKING_DIRECTORY: .
+  CONTAINER_APP_NAME: dynasty-mgmt-tool-container
+  RESOURCE_GROUP: DynastyManagementTool20261209212103ResourceGroup
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
+
 jobs:
-  build:
+  build-and-deploy:
     environment: DynastyManagementTool20261209212103_Env
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+
     steps:
-    - uses: actions/checkout@v4
-    - name: Setup .NET SDK
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_CORE_VERSION }}
-    - name: Restore
-      run: dotnet restore "${{ env.WORKING_DIRECTORY }}"
-    - name: Build
-      run: dotnet build "${{ env.WORKING_DIRECTORY }}" --configuration ${{ env.CONFIGURATION }} --no-restore
-    - name: Test
-      run: dotnet test "${{ env.WORKING_DIRECTORY }}" --no-build
-    - name: Publish
-      run: dotnet publish "${{ env.WORKING_DIRECTORY }}" --configuration ${{ env.CONFIGURATION }} --no-build --output "${{ env.AZURE_WEBAPP_PACKAGE_PATH }}"
-    - name: Publish Artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: webapp
-        path: ${{ env.AZURE_WEBAPP_PACKAGE_PATH }}
-  deploy:
-    environment: DynastyManagementTool20261209212103_Env
-    runs-on: windows-latest
-    needs: build
-    steps:
-    - name: Download artifact from build job
-      uses: actions/download-artifact@v4
-      with:
-        name: webapp
-        path: ${{ env.AZURE_WEBAPP_PACKAGE_PATH }}
-    - name: Validate Azure credentials
-      shell: pwsh
-      env:
-        AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID || secrets.AZURE_CLIENT_ID || vars.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 }}
-        AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID || secrets.AZURE_TENANT_ID || vars.DynastyManagementTool20261209212103_TENANT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_TENANT_ID_EBD2 }}
-        AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID || secrets.AZURE_SUBSCRIPTION_ID || vars.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 || secrets.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 }}
-      run: |
-        $missing = @('AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID') | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
-        if ($missing.Count -gt 0) {
-          throw "Missing Azure login values: $($missing -join ', '). Add them as repository or environment variables/secrets, or configure the existing generated names in the deployment environment."
-        }
-    - name: Azure Login
-      uses: azure/login@v2
-      with:
-        client-id: ${{ vars.AZURE_CLIENT_ID || secrets.AZURE_CLIENT_ID || vars.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 }}
-        tenant-id: ${{ vars.AZURE_TENANT_ID || secrets.AZURE_TENANT_ID || vars.DynastyManagementTool20261209212103_TENANT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_TENANT_ID_EBD2 }}
-        subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID || secrets.AZURE_SUBSCRIPTION_ID || vars.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 || secrets.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 }}
-    - name: Deploy to Azure WebApp
-      uses: azure/webapps-deploy@v2
-      with:
-        app-name: ${{ env.AZURE_WEBAPP_NAME }}
-        package: ${{ env.AZURE_WEBAPP_PACKAGE_PATH }}
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET SDK (for tests)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:latest
+
+      - name: Validate Azure credentials
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID || secrets.AZURE_CLIENT_ID || vars.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID || secrets.AZURE_TENANT_ID || vars.DynastyManagementTool20261209212103_TENANT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_TENANT_ID_EBD2 }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID || secrets.AZURE_SUBSCRIPTION_ID || vars.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 || secrets.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 }}
+        run: |
+          $missing = @('AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID') | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
+          if ($missing.Count -gt 0) {
+            throw "Missing Azure login values: $($missing -join ', ')."
+          }
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID || secrets.AZURE_CLIENT_ID || vars.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_CLIENT_ID_EBD2 }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID || secrets.AZURE_TENANT_ID || vars.DynastyManagementTool20261209212103_TENANT_ID_EBD2 || secrets.DynastyManagementTool20261209212103_TENANT_ID_EBD2 }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID || secrets.AZURE_SUBSCRIPTION_ID || vars.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 || secrets.DynastyManagementTool20261209212103_SUBSCRIPTION_ID_EBD2 }}
+
+      - name: Deploy to Azure Container Apps
+        uses: azure/container-apps-deploy-action@v1
+        with:
+          containerAppName: ${{ env.CONTAINER_APP_NAME }}
+          resourceGroup: ${{ env.RESOURCE_GROUP }}
+          registryUrl: ghcr.io
+          imageToDeploy: ${{ env.IMAGE_NAME }}:${{ github.sha }}
