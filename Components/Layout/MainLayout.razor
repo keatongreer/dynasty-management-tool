@@ -1,6 +1,7 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
 @inject LotteryStateStore StateStore
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
 <HeadContent>
     <link rel="icon" href="@FaviconUrl" />
@@ -8,9 +9,12 @@
 
 <div class="page">
     <main>
-        <div class="top-row px-4">
-            <NavMenu />
-        </div>
+        @if (string.IsNullOrWhiteSpace(Configuration["Sleeper:LeagueId"]))
+        {
+            <div class="top-row px-4">
+                <NavMenu />
+            </div>
+        }
 
         <article class="content px-4">
             @Body

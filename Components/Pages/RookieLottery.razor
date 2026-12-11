@@ -4,18 +4,18 @@
 @inject SleeperApiClient Sleeper
 @inject LotteryStateStore StateStore
 @inject IJSRuntime JS
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
 <PageTitle>Rookie Draft Lottery</PageTitle>
 
-<div class="lottery-shell">
+<div class="lottery-shell rookie-lottery-shell">
     <header class="lottery-header">
         <div>
             <div class="eyebrow">DYNASTY MANAGEMENT TOOL</div>
             <h1>Rookie Draft Lottery</h1>
-            <p>Track projected lottery odds.</p>
         </div>
-        <LeagueBadge />
     </header>
+    <div class="league-badge-sticky"><LeagueBadge /></div>
     @* <div class="lottery-status-row">
         <span class="status-pill @(league is null ? "status-muted" : "")">
             <span class="status-dot"></span>@(league is null ? "Not connected" : FinalEligibilityAvailable ? "Postseason results · final eligibility" : "Projected · Sleeper synced")
@@ -35,27 +35,37 @@
 
     @if (activeTab == "live")
     {
-        @if (league is null)
+        @if (IsFixedLeagueMode && !fixedLeagueInitialized)
         {
-            <section class="empty-state">
-                <div class="empty-icon">01</div>
-                <h2>Connect a Sleeper league from the <NavLink href="/">home page</NavLink> to get started</h2>
+            <section class="empty-state" aria-live="polite">
+                <div class="empty-icon">...</div>
+                <h2>Loading...</h2>
             </section>
+        }
+        else if (league is null)
+        {
+            @if (!IsFixedLeagueMode)
+            {
+                <section class="empty-state">
+                    <div class="empty-icon">01</div>
+                    <h2>Connect a Sleeper league from the <NavLink href="/">home page</NavLink> to get started</h2>
+                </section>
+            }
         }
         else
         {
             <div class="section-heading">
                 <div>
                     <h2>Projected rookie draft order</h2>
-                    <p>Standings ordered by wins, ties, then points scored</p>
+                    <p>Standings ordered by wins then points scored</p>
                 </div>
                 <button class="btn btn-outline-dark refresh-button" @onclick="RefreshLeagueAsync" disabled="@busy">↻ &nbsp;Refresh now</button>
             </div>
-            <div class="sync-note"><span class="sync-check">✓</span> Last synchronized @league.LastSyncedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") <span class="sync-source">Sleeper API · manual refresh</span></div>
-            @if (FinalEligibilityAvailable)
+            <div class="sync-note"><span class="sync-check">✓</span> Last synchronized <RelativeTime Timestamp="league.LastSyncedAt" /> <span class="sync-source">Sleeper API · manual refresh</span></div>
+            @* @if (FinalEligibilityAvailable)
             {
                 <div class="alert alert-success">Completed postseason results detected. Final eligibility is available in the Official Lottery view.</div>
-            }
+            } *@
 
             @if (projection?.Warnings.Count > 0)
             {
@@ -65,26 +75,29 @@
                 </div>
             }
 
-            <section class="league-connect">
-                <div class="connect-copy">
-                    <strong>MPF lottery weight</strong>
-                    <span>Controls how strongly MPF differences affect lottery odds.</span>
-                </div>
-                <div class="week-picker">
-                    <label for="mpf-lottery-weight">Weight</label>
-                    <select id="mpf-lottery-weight" class="form-select" value="@state.MpfLotteryWeight" @onchange="OnMpfLotteryWeightChangedAsync" disabled="@busy">
-                        <option value="100">Heavy</option>
-                        <option value="200">Medium</option>
-                        <option value="300">Light</option>
-                    </select>
-                </div>
-            </section>
-            <div class="heat-legend"><span class="heat-gradient" aria-hidden="true"></span><span>Record, points, and MPF are normalized across the league; first-pick odds are normalized within each lottery group. Higher values are greener.</span></div>
+            @if (!IsFixedLeagueMode)
+            {
+                <section class="league-connect">
+                    <div class="connect-copy">
+                        <strong>MPF lottery weight</strong>
+                        <span>Controls how strongly MPF differences affect lottery odds.</span>
+                    </div>
+                    <div class="week-picker">
+                        <label for="mpf-lottery-weight">Weight</label>
+                        <select id="mpf-lottery-weight" class="form-select" value="@state.MpfLotteryWeight" @onchange="OnMpfLotteryWeightChangedAsync" disabled="@busy">
+                            <option value="100">Heavy</option>
+                            <option value="200">Medium</option>
+                            <option value="300">Light</option>
+                        </select>
+                    </div>
+                </section>
+            }
+            <div class="heat-legend"><span class="heat-gradient" aria-hidden="true"></span><span>Record, points, and MPF are normalized across the league; first-pick odds are normalized within each lottery group.</span></div>
 
-            @foreach (var groupName in new[] { "Exempt", "Playoff", "Losers" })
+            @foreach (var groupName in new[] { "Losers", "Playoff", "Exempt" })
             {
                 var groupTeams = TeamsForGroup(groupName);
-                <section class="lottery-group">
+                <section class="lottery-group @GroupCss(groupName)">
                     <div class="group-heading">
                         <div class="group-mark @GroupCss(groupName)"></div>
                         <div>
@@ -93,24 +106,30 @@
                         </div>
                     </div>
                     <div class="table-responsive">
-                        <table class="table lottery-table">
-                            <thead><tr><th>Standing</th><th>Team / manager</th><th>Record</th><th>Points for</th><th>Max points for</th><th>Lottery entries</th><th>First-pick odds</th></tr></thead>
+                        <table class="table lottery-table projected-lottery-table">
+                            <thead><tr><th>Standing</th><th>Team / manager</th><th>Record</th><th>Points for</th><th>Max points for</th>@if (groupName != "Exempt") { <th>Lottery entries</th><th>@(groupName == "Playoff" ? "Fifth-pick odds" : "First-pick odds")</th> }</tr></thead>
                             <tbody>
                                 @foreach (var team in groupTeams)
                                 {
                                     <tr>
-                                        <td class="rank-cell">@(team.StandingRank == 0 ? "—" : $"#{team.StandingRank}")</td>
-                                        <td><strong>@team.TeamName</strong><small>@team.ManagerName</small></td>
-                                        <td style="@HeatStyle(WinPercentage(team), projection?.Teams.Select(WinPercentage))">@(team.Wins?.ToString() ?? "—")-@(team.Losses?.ToString() ?? "—")-@(team.Ties?.ToString() ?? "—")</td>
-                                        <td style="@HeatStyle(team.PointsFor, projection?.Teams.Select(item => item.PointsFor))">@FormatPoints(team.PointsFor)</td>
-                                        <td style="@HeatStyle(team.Mpf, projection?.Teams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td>
-                                        <td>@(groupName == "Exempt" ? "—" : FormatEntries(team.DisplayEntries))</td>
-                                        <td style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@(groupName == "Exempt" ? "—" : FormatOdds(team.FirstPickProbability))</td>
+                                        <td class="rank-cell" data-label="Standing">@(team.StandingRank == 0 ? "—" : $"#{team.StandingRank}")</td>
+                                        <td data-label="Team / manager"><strong>@team.TeamName</strong><small>@team.ManagerName</small></td>
+                                        <td data-label="Record">@(team.Wins?.ToString() ?? "—")-@(team.Losses?.ToString() ?? "—")-@(team.Ties?.ToString() ?? "—")</td>
+                                        <td data-label="Points for" style="@HeatStyle(team.PointsFor, projection?.Teams.Select(item => item.PointsFor))">@FormatPoints(team.PointsFor)</td>
+                                        <td data-label="Max points for" style="@HeatStyle(team.Mpf, projection?.Teams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td>
+                                        @if (groupName != "Exempt")
+                                        {
+                                            <td data-label="Lottery entries">@FormatEntries(team.DisplayEntries)</td>
+                                        }
+                                        @if (groupName != "Exempt")
+                                        {
+                                            <td data-label="@(groupName == "Playoff" ? "Fifth-pick odds" : "First-pick odds")" class="fw-bold" style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td>
+                                        }
                                     </tr>
                                 }
                                 @if (groupTeams.Count == 0)
                                 {
-                                    <tr><td colspan="7" class="empty-row">No teams in this section.</td></tr>
+                                    <tr><td colspan="@(groupName == "Exempt" ? 5 : 7)" class="empty-row">No teams in this section.</td></tr>
                                 }
                             </tbody>
                         </table>
@@ -178,11 +197,11 @@
                         </div>
                         <div class="table-responsive">
                             <table class="table lottery-table">
-                                <thead><tr><th>Team / manager</th><th>Max points for</th><th>Lottery entries</th><th>First-pick odds</th>@if (draw?.Count == 4) { <th>Draft pick</th> }</tr></thead>
+                                <thead><tr><th>Team / manager</th><th>Max points for</th><th>Lottery entries</th><th>@(groupName == "Playoff" ? "Fifth-pick odds" : "First-pick odds")</th>@if (draw?.Count == 4) { <th>Draft pick</th> }</tr></thead>
                                 <tbody>@foreach (var team in groupTeams)
                                 {
                                     var result = draw?.FirstOrDefault(item => item.RosterId == team.RosterId);
-                                    <tr><td><strong>@team.TeamName</strong><small>@team.ManagerName</small></td><td style="@HeatStyle(team.Mpf, eligibleTeams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td><td>@FormatEntries(team.DisplayEntries)</td><td style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td>@if (draw?.Count == 4) { <td class="pick-result">@(result is null ? "—" : $"1.{result.PickNumber:00}")</td> }</tr>
+                                    <tr><td data-label="Team / manager"><strong>@team.TeamName</strong><small>@team.ManagerName</small></td><td data-label="Max points for" style="@HeatStyle(team.Mpf, eligibleTeams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td><td data-label="Lottery entries">@FormatEntries(team.DisplayEntries)</td><td data-label="@(groupName == "Playoff" ? "Fifth-pick odds" : "First-pick odds")" style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td>@if (draw?.Count == 4) { <td class="pick-result" data-label="Draft pick">@(result is null ? "—" : $"1.{result.PickNumber:00}")</td> }</tr>
                                 }</tbody>
                             </table>
                         </div>
@@ -244,7 +263,7 @@
                                     @foreach (var team in record.Teams.OrderBy(team => team.LotteryGroup).ThenBy(team => team.TeamName))
                                     {
                                         var recordGroupTeams = record.Teams.Where(item => item.LotteryGroup == team.LotteryGroup);
-                                        <tr><td>@team.TeamName</td><td>@team.LotteryGroup</td><td style="@HeatStyle(team.Mpf, record.Teams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td><td>@team.RawEntries?.ToString("0.####")</td><td>@FormatEntries(team.DisplayEntries)</td><td style="@HeatStyle(team.FirstPickProbability, recordGroupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td></tr>
+                                        <tr><td data-label="Team">@team.TeamName</td><td data-label="Group">@team.LotteryGroup</td><td data-label="MPF" style="@HeatStyle(team.Mpf, record.Teams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td><td data-label="Raw entries">@team.RawEntries?.ToString("0.####")</td><td data-label="Displayed entries">@FormatEntries(team.DisplayEntries)</td><td data-label="First-pick odds" style="@HeatStyle(team.FirstPickProbability, recordGroupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td></tr>
                                     }
                                 </tbody>
                             </table>
@@ -261,6 +280,13 @@
             }
         }
     }
+
+    <section class="power-formula-card">
+        <h2>Lottery formula</h2>
+        <p><code>Raw entries = ((Highest MPF in group - Team MPF) + @state.MpfLotteryWeight)^2 / 1,000</code></p>
+        <p><code>Displayed entries = Raw entries rounded to the nearest whole number</code></p>
+        <p><code>First-pick odds = Team raw entries / Total raw entries in group × 100</code></p>
+    </section>
 </div>
 
 @code {
@@ -270,11 +296,31 @@
     private string activeTab = "live";
     private string? errorMessage;
     private bool busy;
+    private bool fixedLeagueInitialized;
+    private bool IsFixedLeagueMode => !string.IsNullOrWhiteSpace(Configuration["Sleeper:LeagueId"]);
     private readonly CancellationTokenSource lifetime = new();
 
     protected override async Task OnInitializedAsync()
     {
+        var configuredLeagueId = Configuration["Sleeper:LeagueId"]?.Trim();
         state = await StateStore.GetStateAsync(lifetime.Token);
+
+        if (!string.IsNullOrEmpty(configuredLeagueId))
+        {
+            if (!decimal.TryParse(Configuration["Sleeper:LotteryWeight"], out var configuredMpfWeight) ||
+                !LotteryCalculator.SupportedMpfConstants.Contains(configuredMpfWeight))
+            {
+                errorMessage = "Sleeper:LotteryWeight must be 100, 200, or 300 in fixed-league mode.";
+                fixedLeagueInitialized = true;
+                return;
+            }
+
+            state.MpfLotteryWeight = configuredMpfWeight;
+            await SyncLeagueAsync(configuredLeagueId);
+            fixedLeagueInitialized = true;
+            return;
+        }
+
         league = state.CurrentLeague;
         projection = league is null ? null : LotteryCalculator.CreateProjection(league, state.MpfLotteryWeight);
     }
@@ -427,7 +473,7 @@
     }
 
     private List<SleeperTeam> TeamsForGroup(string groupName) =>
-        projection?.Teams.Where(team => team.LotteryGroup == groupName).OrderBy(team => team.StandingRank).ToList() ?? [];
+        projection?.Teams.Where(team => team.LotteryGroup == groupName).OrderByDescending(team => team.StandingRank).ToList() ?? [];
 
     private OfficialLottery? GetCurrentOfficialRecord() => league is null ? null : state.OfficialLotteries
         .FirstOrDefault(record => record.LeagueId == league.LeagueId && record.Season == league.Season);

@@ -3,6 +3,8 @@
 @implements IAsyncDisposable
 @inject SleeperApiClient Sleeper
 @inject LotteryStateStore StateStore
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject NavigationManager Navigation
 
 <PageTitle>Select League</PageTitle>
 
@@ -72,6 +74,12 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(Configuration["Sleeper:LeagueId"]))
+        {
+            Navigation.NavigateTo("/lottery", replace: true);
+            return;
+        }
+
         var state = await StateStore.GetStateAsync(lifetime.Token);
         league = state.CurrentLeague;
         leagueInput = league?.LeagueId ?? "";
