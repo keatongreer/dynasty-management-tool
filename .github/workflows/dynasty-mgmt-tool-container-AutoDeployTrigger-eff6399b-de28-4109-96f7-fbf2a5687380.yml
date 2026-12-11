@@ -17,7 +17,7 @@ jobs:
   build-and-deploy:
     name: Build and deploy to Azure
     environment:
-      name: REPLACE_WITH_GITHUB_ENVIRONMENT_NAME
+      name: DynastyManagementTool20261209212103_Env
     runs-on: ubuntu-latest
     permissions: 
       id-token: write #This is required for requesting the OIDC JWT Token
