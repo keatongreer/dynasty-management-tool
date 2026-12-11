@@ -76,7 +76,7 @@ body {
 .lottery-shell { max-width: 1440px; margin: 0 auto; padding: 44px clamp(18px, 4vw, 64px) 72px; }
 .lottery-header, .section-heading, .group-heading, .official-group-heading, .connect-controls, .connect-copy { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .lottery-header { align-items: flex-start; margin-bottom: 30px; }
-.rookie-lottery-shell .league-badge-sticky { position: sticky; top: calc(3.5rem + 10px); z-index: 20; display: flex; justify-content: flex-end; margin-top: -18px; margin-bottom: 10px; }
+.lottery-header > .league-badge { margin-left: auto; }
 .lottery-status-row { display: flex; justify-content: flex-end; margin-top: -18px; margin-bottom: 24px; }
 .lottery-header h1 { margin: 6px 0 8px; font-size: clamp(2rem, 3vw, 2.8rem); font-weight: 750; letter-spacing: -.045em; }
 .lottery-header p, .section-heading p, .group-heading p, .official-group-heading p, .connect-copy span { margin: 0; color: var(--muted); }
@@ -257,8 +257,7 @@ body {
 @media (max-width: 640px) {
     .rookie-lottery-shell { padding: 24px 14px 44px; }
     .rookie-lottery-shell .lottery-header { gap: 10px; margin-bottom: 20px; }
-    .rookie-lottery-shell .league-badge-sticky { top: calc(3.5rem + 8px); margin-top: -8px; margin-bottom: 12px; }
-    .rookie-lottery-shell .league-badge-sticky > .league-badge { max-width: min(100%, 360px); gap: 11px; padding: 6px 14px 6px 7px; }
+    .rookie-lottery-shell .lottery-header > .league-badge { align-self: center; max-width: 100%; margin-left: 0; gap: 11px; padding: 6px 14px 6px 7px; }
     .rookie-lottery-shell .league-badge-frame { flex-basis: 48px; width: 48px; height: 48px; }
     .rookie-lottery-shell .league-badge-frame img { width: 41px; height: 41px; }
     .rookie-lottery-shell .league-badge-name { font-size: .94rem; }
