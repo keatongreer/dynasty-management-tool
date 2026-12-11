@@ -76,7 +76,7 @@ body {
 .lottery-shell { max-width: 1440px; margin: 0 auto; padding: 44px clamp(18px, 4vw, 64px) 72px; }
 .lottery-header, .section-heading, .group-heading, .official-group-heading, .connect-controls, .connect-copy { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .lottery-header { align-items: flex-start; margin-bottom: 30px; }
-.lottery-header > .league-badge { margin-left: auto; }
+.rookie-lottery-shell .league-badge-sticky { position: sticky; top: calc(3.5rem + 10px); z-index: 20; display: flex; justify-content: flex-end; margin-top: -18px; margin-bottom: 10px; }
 .lottery-status-row { display: flex; justify-content: flex-end; margin-top: -18px; margin-bottom: 24px; }
 .lottery-header h1 { margin: 6px 0 8px; font-size: clamp(2rem, 3vw, 2.8rem); font-weight: 750; letter-spacing: -.045em; }
 .lottery-header p, .section-heading p, .group-heading p, .official-group-heading p, .connect-copy span { margin: 0; color: var(--muted); }
@@ -252,4 +252,55 @@ body {
     .week-picker .form-select { flex: 1; }
     .order-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .lottery-tabs { overflow-x: auto; }
+}
+
+@media (max-width: 640px) {
+    .rookie-lottery-shell { padding: 24px 14px 44px; }
+    .rookie-lottery-shell .lottery-header { gap: 10px; margin-bottom: 20px; }
+    .rookie-lottery-shell .league-badge-sticky { top: calc(3.5rem + 8px); margin-top: -8px; margin-bottom: 12px; }
+    .rookie-lottery-shell .league-badge-sticky > .league-badge { max-width: min(100%, 360px); gap: 11px; padding: 6px 14px 6px 7px; }
+    .rookie-lottery-shell .league-badge-frame { flex-basis: 48px; width: 48px; height: 48px; }
+    .rookie-lottery-shell .league-badge-frame img { width: 41px; height: 41px; }
+    .rookie-lottery-shell .league-badge-name { font-size: .94rem; }
+    .rookie-lottery-shell .section-heading { align-items: stretch; flex-direction: column; gap: 12px; margin: 20px 0 14px; }
+    .rookie-lottery-shell .section-heading h2 { font-size: 1.25rem; }
+    .rookie-lottery-shell .refresh-button { width: 100%; }
+    .rookie-lottery-shell .sync-note { align-items: flex-start; flex-wrap: wrap; gap: 6px; font-size: .76rem; }
+    .rookie-lottery-shell .sync-source { flex-basis: 100%; margin-left: 18px; }
+    .rookie-lottery-shell .heat-legend { align-items: flex-start; font-size: .74rem; line-height: 1.4; }
+    .rookie-lottery-shell .heat-gradient { flex-basis: 64px; margin-top: 2px; }
+    .rookie-lottery-shell .group-heading, .rookie-lottery-shell .official-group-heading { padding: 14px; }
+    .rookie-lottery-shell .group-heading { gap: 12px; }
+    .rookie-lottery-shell .group-heading p, .rookie-lottery-shell .official-group-heading p { font-size: .76rem; line-height: 1.4; }
+    .rookie-lottery-shell .official-group-heading .btn { width: 100%; }
+    .rookie-lottery-shell .table-responsive { overflow-x: visible; }
+    .rookie-lottery-shell .lottery-table { display: block; width: 100%; white-space: normal; }
+    .rookie-lottery-shell .lottery-table thead { display: none; }
+    .rookie-lottery-shell .lottery-table tbody { display: grid; gap: 10px; padding: 0 10px 10px; }
+    .rookie-lottery-shell .lottery-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+    .rookie-lottery-shell .lottery-table tbody td { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 10px; border-bottom: 1px solid #edf0ed; font-size: .8rem; white-space: normal; }
+    .rookie-lottery-shell .lottery-table tbody td::before { color: #748078; content: attr(data-label); font-size: .63rem; font-weight: 750; letter-spacing: .035em; text-transform: uppercase; }
+    .rookie-lottery-shell .lottery-table tbody td[data-label="Team / manager"] { display: block; grid-column: 1 / -1; padding: 11px 12px; background: #f8faf8; }
+    .rookie-lottery-shell .lottery-table tbody td[data-label="Team / manager"]::before { display: block; margin-bottom: 4px; }
+    .rookie-lottery-shell .lottery-table tbody td[data-label="Team"] { grid-column: 1 / -1; font-weight: 700; }
+    .rookie-lottery-shell .lottery-table tbody td:last-child { border-bottom: 0; }
+    .rookie-lottery-shell .projected-lottery-table tbody tr { position: relative; }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Standing"] { position: absolute; top: 11px; right: 12px; padding: 0; border: 0; font-weight: 750; color: var(--green); }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Standing"]::before { content: none; }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Team / manager"] { order: 0; padding-right: 68px; }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Points for"] { order: 1; }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Max points for"] { order: 2; }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Record"] { order: 3; }
+    .rookie-lottery-shell .lottery-group.exempt .projected-lottery-table tbody td[data-label="Record"] { grid-column: 1 / -1; }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Lottery entries"] { order: 4; }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="First-pick odds"], .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Fifth-pick odds"] { order: 5; grid-column: 1 / -1; }
+    .rookie-lottery-shell .lottery-table td strong { overflow-wrap: anywhere; }
+    .rookie-lottery-shell .lottery-table td small { overflow-wrap: anywhere; }
+    .rookie-lottery-shell .lottery-table .empty-row { display: block; grid-column: 1 / -1; padding: 16px; }
+    .rookie-lottery-shell .lottery-table .empty-row::before { content: none; }
+    .rookie-lottery-shell .final-order-card { padding: 5px 14px 16px; }
+    .rookie-lottery-shell .final-order-card .section-heading { align-items: stretch; }
+    .rookie-lottery-shell .history-card summary { align-items: flex-start; flex-direction: column; gap: 9px; padding: 14px; }
+    .rookie-lottery-shell .history-content { padding: 8px 10px 14px; }
+    .rookie-lottery-shell .power-formula-card { padding: 16px 14px; }
 }
