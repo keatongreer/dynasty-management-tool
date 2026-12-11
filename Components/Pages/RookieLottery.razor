@@ -12,26 +12,26 @@
         <div>
             <div class="eyebrow">DYNASTY MANAGEMENT TOOL</div>
             <h1>Rookie Draft Lottery</h1>
-            <p>Track projected rookie picks, verify postseason eligibility, and run a transparent weighted lottery.</p>
+            <p>Track projected lottery odds.</p>
         </div>
         <LeagueBadge />
     </header>
-    <div class="lottery-status-row">
+    @* <div class="lottery-status-row">
         <span class="status-pill @(league is null ? "status-muted" : "")">
             <span class="status-dot"></span>@(league is null ? "Not connected" : FinalEligibilityAvailable ? "Postseason results · final eligibility" : "Projected · Sleeper synced")
         </span>
-    </div>
+    </div> *@
 
     @if (!string.IsNullOrWhiteSpace(errorMessage))
     {
         <div class="alert alert-danger" role="alert">@errorMessage</div>
     }
 
-    <nav class="lottery-tabs" aria-label="Lottery views">
+    @* <nav class="lottery-tabs" aria-label="Lottery views">
         <button class="tab-button @(activeTab == "live" ? "active" : "")" @onclick='() => activeTab = "live"'>Live tracker</button>
         <button class="tab-button @(activeTab == "official" ? "active" : "")" @onclick='() => activeTab = "official"'>Official lottery</button>
         <button class="tab-button @(activeTab == "history" ? "active" : "")" @onclick='() => activeTab = "history"'>History <span class="tab-count">@state.OfficialLotteries.Count</span></button>
-    </nav>
+    </nav> *@
 
     @if (activeTab == "live")
     {
@@ -39,8 +39,7 @@
         {
             <section class="empty-state">
                 <div class="empty-icon">01</div>
-                <h2>Your live lottery tracker starts here</h2>
-                <p>Connect a Sleeper league from the <NavLink href="/">home page</NavLink> to view standings, MPF, eligibility, entries, and first-pick odds.</p>
+                <h2>Connect a Sleeper league from the <NavLink href="/">home page</NavLink> to get started</h2>
             </section>
         }
         else
@@ -48,7 +47,7 @@
             <div class="section-heading">
                 <div>
                     <h2>Projected rookie draft order</h2>
-                    <p>Standings ordered by wins, ties, then points scored; unresolved cutoff ties are flagged for commissioner review.</p>
+                    <p>Standings ordered by wins, ties, then points scored</p>
                 </div>
                 <button class="btn btn-outline-dark refresh-button" @onclick="RefreshLeagueAsync" disabled="@busy">↻ &nbsp;Refresh now</button>
             </div>
@@ -95,7 +94,7 @@
                     </div>
                     <div class="table-responsive">
                         <table class="table lottery-table">
-                            <thead><tr><th>Standing</th><th>Team / manager</th><th>Record</th><th>Points scored</th><th>Max points for</th><th>Lottery entries</th><th>First-pick odds</th></tr></thead>
+                            <thead><tr><th>Standing</th><th>Team / manager</th><th>Record</th><th>Points for</th><th>Max points for</th><th>Lottery entries</th><th>First-pick odds</th></tr></thead>
                             <tbody>
                                 @foreach (var team in groupTeams)
                                 {
