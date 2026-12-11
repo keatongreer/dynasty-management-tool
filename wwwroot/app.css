@@ -284,7 +284,7 @@ body {
     .rookie-lottery-shell .lottery-table tbody td[data-label="Team"] { grid-column: 1 / -1; font-weight: 700; }
     .rookie-lottery-shell .lottery-table tbody td:last-child { border-bottom: 0; }
     .rookie-lottery-shell .projected-lottery-table tbody tr { position: relative; }
-    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Standing"] { position: absolute; top: 11px; right: 12px; padding: 0; border: 0; font-weight: 750; color: var(--green); }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Standing"] { position: absolute; top: 11px; right: 12px; padding: 0; border: 0; background-color: transparent; box-shadow: none; font-weight: 750; color: var(--green); }
     .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Standing"]::before { content: none; }
     .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Team / manager"] { order: 0; padding-right: 68px; }
     .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Points for"] { order: 1; }
