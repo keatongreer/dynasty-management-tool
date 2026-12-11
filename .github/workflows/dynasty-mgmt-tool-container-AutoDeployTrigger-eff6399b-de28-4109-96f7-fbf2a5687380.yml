@@ -5,7 +5,7 @@ on:
   # Automatically trigger it when detected changes in repo
   push:
     branches: 
-      [ master ]
+      [ main ]
     paths:
     - '**'
     - '.github/workflows/dynasty-mgmt-tool-container-AutoDeployTrigger-eff6399b-de28-4109-96f7-fbf2a5687380.yml'
