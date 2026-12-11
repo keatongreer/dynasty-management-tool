@@ -2,7 +2,6 @@ name: Trigger auto deployment for dynasty-mgmt-tool-container
 
 # When this action will be executed
 on:
-  # Automatically trigger it when detected changes in repo
   push:
     branches:
       - main
@@ -20,12 +19,13 @@ jobs:
       name: DynastyManagementTool20261209212103_Env
     runs-on: ubuntu-latest
     permissions: 
-      id-token: write #This is required for requesting the OIDC JWT Token
-      contents: read #Required when GH token is used to authenticate with private repo
+      id-token: write
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout to the branch
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: Azure Login
         uses: azure/login@v2
