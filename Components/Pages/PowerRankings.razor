@@ -30,7 +30,7 @@
                 <strong>@league.Name</strong>
                 <span>Season @league.Season · @rankings.Count teams ranked</span>
             </div>
-            <span class="sync-note mb-0">Last synced @league.LastSyncedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt")</span>
+            <span class="sync-note mb-0">Last synced <RelativeTime Timestamp="league.LastSyncedAt" /></span>
         </section>
 
         @if (rankings.Count == 0)
