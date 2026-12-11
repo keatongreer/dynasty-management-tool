@@ -4,6 +4,7 @@
 @inject SleeperApiClient Sleeper
 @inject LotteryStateStore StateStore
 @inject IJSRuntime JS
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
 <PageTitle>Rookie Draft Lottery</PageTitle>
 
@@ -12,7 +13,6 @@
         <div>
             <div class="eyebrow">DYNASTY MANAGEMENT TOOL</div>
             <h1>Rookie Draft Lottery</h1>
-            <p>Track projected lottery odds.</p>
         </div>
         <LeagueBadge />
     </header>
@@ -35,27 +35,37 @@
 
     @if (activeTab == "live")
     {
-        @if (league is null)
+        @if (IsFixedLeagueMode && !fixedLeagueInitialized)
         {
-            <section class="empty-state">
-                <div class="empty-icon">01</div>
-                <h2>Connect a Sleeper league from the <NavLink href="/">home page</NavLink> to get started</h2>
+            <section class="empty-state" aria-live="polite">
+                <div class="empty-icon">...</div>
+                <h2>Loading...</h2>
             </section>
+        }
+        else if (league is null)
+        {
+            @if (!IsFixedLeagueMode)
+            {
+                <section class="empty-state">
+                    <div class="empty-icon">01</div>
+                    <h2>Connect a Sleeper league from the <NavLink href="/">home page</NavLink> to get started</h2>
+                </section>
+            }
         }
         else
         {
             <div class="section-heading">
                 <div>
                     <h2>Projected rookie draft order</h2>
-                    <p>Standings ordered by wins, ties, then points scored</p>
+                    <p>Standings ordered by wins then points scored</p>
                 </div>
                 <button class="btn btn-outline-dark refresh-button" @onclick="RefreshLeagueAsync" disabled="@busy">↻ &nbsp;Refresh now</button>
             </div>
-            <div class="sync-note"><span class="sync-check">✓</span> Last synchronized @league.LastSyncedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") <span class="sync-source">Sleeper API · manual refresh</span></div>
-            @if (FinalEligibilityAvailable)
+            <div class="sync-note"><span class="sync-check">✓</span> Last synchronized <RelativeTime Timestamp="league.LastSyncedAt" /> <span class="sync-source">Sleeper API · manual refresh</span></div>
+            @* @if (FinalEligibilityAvailable)
             {
                 <div class="alert alert-success">Completed postseason results detected. Final eligibility is available in the Official Lottery view.</div>
-            }
+            } *@
 
             @if (projection?.Warnings.Count > 0)
             {
@@ -65,23 +75,26 @@
                 </div>
             }
 
-            <section class="league-connect">
-                <div class="connect-copy">
-                    <strong>MPF lottery weight</strong>
-                    <span>Controls how strongly MPF differences affect lottery odds.</span>
-                </div>
-                <div class="week-picker">
-                    <label for="mpf-lottery-weight">Weight</label>
-                    <select id="mpf-lottery-weight" class="form-select" value="@state.MpfLotteryWeight" @onchange="OnMpfLotteryWeightChangedAsync" disabled="@busy">
-                        <option value="100">Heavy</option>
-                        <option value="200">Medium</option>
-                        <option value="300">Light</option>
-                    </select>
-                </div>
-            </section>
-            <div class="heat-legend"><span class="heat-gradient" aria-hidden="true"></span><span>Record, points, and MPF are normalized across the league; first-pick odds are normalized within each lottery group. Higher values are greener.</span></div>
+            @if (!IsFixedLeagueMode)
+            {
+                <section class="league-connect">
+                    <div class="connect-copy">
+                        <strong>MPF lottery weight</strong>
+                        <span>Controls how strongly MPF differences affect lottery odds.</span>
+                    </div>
+                    <div class="week-picker">
+                        <label for="mpf-lottery-weight">Weight</label>
+                        <select id="mpf-lottery-weight" class="form-select" value="@state.MpfLotteryWeight" @onchange="OnMpfLotteryWeightChangedAsync" disabled="@busy">
+                            <option value="100">Heavy</option>
+                            <option value="200">Medium</option>
+                            <option value="300">Light</option>
+                        </select>
+                    </div>
+                </section>
+            }
+            <div class="heat-legend"><span class="heat-gradient" aria-hidden="true"></span><span>Record, points, and MPF are normalized across the league; first-pick odds are normalized within each lottery group.</span></div>
 
-            @foreach (var groupName in new[] { "Exempt", "Playoff", "Losers" })
+            @foreach (var groupName in new[] { "Losers", "Playoff", "Exempt" })
             {
                 var groupTeams = TeamsForGroup(groupName);
                 <section class="lottery-group">
@@ -261,6 +274,13 @@
             }
         }
     }
+
+    <section class="power-formula-card">
+        <h2>Lottery formula</h2>
+        <p><code>Raw entries = ((Highest MPF in group - Team MPF) + @state.MpfLotteryWeight)^2 / 1,000</code></p>
+        <p><code>Displayed entries = Raw entries rounded to the nearest whole number</code></p>
+        <p><code>First-pick odds = Team raw entries / Total raw entries in group × 100</code></p>
+    </section>
 </div>
 
 @code {
@@ -270,11 +290,31 @@
     private string activeTab = "live";
     private string? errorMessage;
     private bool busy;
+    private bool fixedLeagueInitialized;
+    private bool IsFixedLeagueMode => !string.IsNullOrWhiteSpace(Configuration["Sleeper:LeagueId"]);
     private readonly CancellationTokenSource lifetime = new();
 
     protected override async Task OnInitializedAsync()
     {
+        var configuredLeagueId = Configuration["Sleeper:LeagueId"]?.Trim();
         state = await StateStore.GetStateAsync(lifetime.Token);
+
+        if (!string.IsNullOrEmpty(configuredLeagueId))
+        {
+            if (!decimal.TryParse(Configuration["Sleeper:LotteryWeight"], out var configuredMpfWeight) ||
+                !LotteryCalculator.SupportedMpfConstants.Contains(configuredMpfWeight))
+            {
+                errorMessage = "Sleeper:LotteryWeight must be 100, 200, or 300 in fixed-league mode.";
+                fixedLeagueInitialized = true;
+                return;
+            }
+
+            state.MpfLotteryWeight = configuredMpfWeight;
+            await SyncLeagueAsync(configuredLeagueId);
+            fixedLeagueInitialized = true;
+            return;
+        }
+
         league = state.CurrentLeague;
         projection = league is null ? null : LotteryCalculator.CreateProjection(league, state.MpfLotteryWeight);
     }
@@ -427,7 +467,7 @@
     }
 
     private List<SleeperTeam> TeamsForGroup(string groupName) =>
-        projection?.Teams.Where(team => team.LotteryGroup == groupName).OrderBy(team => team.StandingRank).ToList() ?? [];
+        projection?.Teams.Where(team => team.LotteryGroup == groupName).OrderByDescending(team => team.StandingRank).ToList() ?? [];
 
     private OfficialLottery? GetCurrentOfficialRecord() => league is null ? null : state.OfficialLotteries
         .FirstOrDefault(record => record.LeagueId == league.LeagueId && record.Season == league.Season);

@@ -1,0 +1,39 @@
+@TimeAgo
+
+@code {
+    [Parameter, EditorRequired]
+    public DateTime Timestamp { get; set; }
+
+    private string TimeAgo
+    {
+        get
+        {
+            var timestampUtc = Timestamp.Kind switch
+            {
+                DateTimeKind.Utc => Timestamp,
+                DateTimeKind.Local => Timestamp.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(Timestamp, DateTimeKind.Utc)
+            };
+            var elapsed = DateTime.UtcNow - timestampUtc;
+
+            if (elapsed < TimeSpan.FromMinutes(1))
+            {
+                return "just now";
+            }
+
+            if (elapsed < TimeSpan.FromHours(1))
+            {
+                return FormatElapsed((int)elapsed.TotalMinutes, "minute");
+            }
+
+            if (elapsed < TimeSpan.FromDays(1))
+            {
+                return FormatElapsed((int)elapsed.TotalHours, "hour");
+            }
+
+            return FormatElapsed((int)elapsed.TotalDays, "day");
+        }
+    }
+
+    private static string FormatElapsed(int value, string unit) => $"{value} {unit}{(value == 1 ? "" : "s")} ago";
+}
