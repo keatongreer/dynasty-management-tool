@@ -107,7 +107,7 @@
                     </div>
                     <div class="table-responsive">
                         <table class="table lottery-table projected-lottery-table">
-                            <thead><tr><th>Standing</th><th>Team / manager</th><th>Record</th><th>Points for</th><th>Max points for</th>@if (groupName != "Exempt") { <th>Lottery entries</th><th>@(groupName == "Playoff" ? "Fifth-pick odds" : "First-pick odds")</th> }</tr></thead>
+                            <thead><tr><th>Standing</th><th>Team / manager</th><th>Record</th><th>Points for</th><th>Max points for</th>@if (groupName != "Exempt") { <th>Lottery entries</th><th>@OddsLabel(groupName)</th> }</tr></thead>
                             <tbody>
                                 @foreach (var team in groupTeams)
                                 {
@@ -123,7 +123,7 @@
                                         }
                                         @if (groupName != "Exempt")
                                         {
-                                            <td data-label="@(groupName == "Playoff" ? "Fifth-pick odds" : "First-pick odds")" class="fw-bold" style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td>
+                                            <td data-label="@OddsLabel(groupName)" class="fw-bold" style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td>
                                         }
                                     </tr>
                                 }
@@ -159,6 +159,9 @@
                : new List<SleeperTeam>());
             var finalChampionId = currentRecord?.ChampionRosterId ?? championId;
             var finalRunnerUpId = currentRecord?.RunnerUpRosterId ?? runnerUpId;
+            var draftTeamCount = currentRecord?.LeagueTeamCount ?? league.Teams.Count;
+            var playoffTeamCount = currentRecord?.PlayoffTeamCount ?? league.PlayoffTeamCount;
+            var nonPlayoffTeamCount = draftTeamCount - playoffTeamCount;
             var officialReady = currentRecord is not null || officialErrors.Count == 0;
             <section class="validation-card @(officialReady ? "validation-good" : "validation-review")">
                 <div class="validation-icon">@(officialReady ? "✓" : "!")</div>
@@ -168,7 +171,7 @@
                     {
                         <p>@(currentRecord is not null
                             ? $"Saved participant data and completed draws are retained regardless of later Sleeper updates. MPF weight: {MpfWeightLabel(currentRecord.MpfConstant)} ({currentRecord.MpfConstant})."
-                            : $"Six playoff teams and a unique champion and runner-up were identified. MPF weight: {MpfWeightLabel(state.MpfLotteryWeight)} ({state.MpfLotteryWeight}).")</p>
+                            : $"{playoffTeamCount} playoff teams and a unique champion and runner-up were identified. MPF weight: {MpfWeightLabel(state.MpfLotteryWeight)} ({state.MpfLotteryWeight}).")</p>
                     }
                     else
                     {
@@ -180,28 +183,36 @@
             @if (officialReady)
             {
                 <div class="official-summary">
-                    <div><span>Champion · 1.10</span><strong>@FindTeam(eligibleTeams, finalChampionId!)?.TeamName</strong></div>
-                    <div><span>Runner-up · 1.09</span><strong>@FindTeam(eligibleTeams, finalRunnerUpId!)?.TeamName</strong></div>
+                    <div><span>Champion · 1.@draftTeamCount.ToString("00")</span><strong>@FindTeam(eligibleTeams, finalChampionId!)?.TeamName</strong></div>
+                    <div><span>Runner-up · 1.@((draftTeamCount - 1).ToString("00"))</span><strong>@FindTeam(eligibleTeams, finalRunnerUpId!)?.TeamName</strong></div>
                 </div>
                 @foreach (var groupName in new[] { "Losers", "Playoff" })
                 {
-                    var firstPick = groupName == "Losers" ? 1 : 5;
-                    var draw = groupName == "Losers" ? currentRecord?.LosersDraw : currentRecord?.PlayoffDraw;
                     var groupTeams = eligibleTeams.Where(team => team.LotteryGroup == groupName).OrderByDescending(team => team.FirstPickProbability).ToList();
+                    var firstPick = groupName == "Losers" ? 1 : nonPlayoffTeamCount + 1;
+                    var drawCount = groupTeams.Count;
+                    var drawComplete = drawCount == 0 || (groupName == "Losers" ? currentRecord?.LosersDraw.Count : currentRecord?.PlayoffDraw.Count) == drawCount;
+                    var pickRange = FormatPickRange(firstPick, drawCount);
+                    var oddsLabel = PickOddsLabel(firstPick);
+                    var draw = groupName == "Losers" ? currentRecord?.LosersDraw : currentRecord?.PlayoffDraw;
                     <section class="lottery-group">
                         <div class="official-group-heading">
-                            <div><h3>@(groupName == "Losers" ? "Losers lottery · 1.01–1.04" : "Playoff lottery · 1.05–1.08")</h3><p>Final eligibility from playoff results · odds are for pick 1.@(firstPick.ToString("00"))</p></div>
-                            <button class="btn btn-dark" @onclick="() => ExecuteDrawAsync(groupName, eligibleTeams, finalChampionId!, finalRunnerUpId!)" disabled="@(!officialReady || busy || draw?.Count == 4 || currentRecord?.PublishedAt is not null)">
-                                @(draw?.Count == 4 ? "Lottery complete" : $"Execute {groupName.ToLowerInvariant()} draw")
+                            <div><h3>@(groupName == "Losers" ? "Non-playoff lottery" : "Playoff lottery") · @pickRange</h3><p>Final eligibility from playoff results · odds are for pick 1.@(firstPick.ToString("00"))</p></div>
+                            <button class="btn btn-dark" @onclick="() => ExecuteDrawAsync(groupName, eligibleTeams, finalChampionId!, finalRunnerUpId!)" disabled="@(drawCount == 0 || !officialReady || busy || drawComplete || currentRecord?.PublishedAt is not null)">
+                                @(drawCount == 0 ? "No lottery participants" : drawComplete ? "Lottery complete" : $"Execute {groupName.ToLowerInvariant()} draw")
                             </button>
                         </div>
                         <div class="table-responsive">
                             <table class="table lottery-table">
-                                <thead><tr><th>Team / manager</th><th>Max points for</th><th>Lottery entries</th><th>@(groupName == "Playoff" ? "Fifth-pick odds" : "First-pick odds")</th>@if (draw?.Count == 4) { <th>Draft pick</th> }</tr></thead>
+                                <thead><tr><th>Team / manager</th><th>Max points for</th><th>Lottery entries</th><th>@oddsLabel</th>@if (drawComplete && drawCount > 0) { <th>Draft pick</th> }</tr></thead>
                                 <tbody>@foreach (var team in groupTeams)
                                 {
                                     var result = draw?.FirstOrDefault(item => item.RosterId == team.RosterId);
-                                    <tr><td data-label="Team / manager"><strong>@team.TeamName</strong><small>@team.ManagerName</small></td><td data-label="Max points for" style="@HeatStyle(team.Mpf, eligibleTeams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td><td data-label="Lottery entries">@FormatEntries(team.DisplayEntries)</td><td data-label="@(groupName == "Playoff" ? "Fifth-pick odds" : "First-pick odds")" style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td>@if (draw?.Count == 4) { <td class="pick-result" data-label="Draft pick">@(result is null ? "—" : $"1.{result.PickNumber:00}")</td> }</tr>
+                                    <tr><td data-label="Team / manager"><strong>@team.TeamName</strong><small>@team.ManagerName</small></td><td data-label="Max points for" style="@HeatStyle(team.Mpf, eligibleTeams.Select(item => item.Mpf))">@FormatPoints(team.Mpf)</td><td data-label="Lottery entries">@FormatEntries(team.DisplayEntries)</td><td data-label="@oddsLabel" style="@HeatStyle(team.FirstPickProbability, groupTeams.Select(item => item.FirstPickProbability))">@FormatOdds(team.FirstPickProbability)</td>@if (drawComplete && drawCount > 0) { <td class="pick-result" data-label="Draft pick">@(result is null ? "—" : $"1.{result.PickNumber:00}")</td> }</tr>
+                                }
+                                @if (drawCount == 0)
+                                {
+                                    <tr><td class="empty-row" colspan="4">No teams in this lottery group.</td></tr>
                                 }</tbody>
                             </table>
                         </div>
@@ -229,7 +240,7 @@
                         }
                         else
                         {
-                            <p class="muted-copy">Run both independent lotteries to complete the 10-team draft order. Completed draws are retained if you leave this page.</p>
+                            <p class="muted-copy">Run each active lottery to complete the @(draftTeamCount)-team draft order. Completed draws are retained if you leave this page.</p>
                         }
                     </section>
                 }
@@ -252,7 +263,7 @@
                 <details class="history-card">
                     <summary>
                         <span><strong>@(league?.Name ?? $"Sleeper League {record.LeagueId}") · @record.Season season</strong><small>@MpfWeightLabel(record.MpfConstant) MPF weight (@record.MpfConstant) · Created @record.CreatedAt.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") · @(record.PublishedAt is null ? "Not published" : "Published")</small></span>
-                        <span class="history-count">@((record.LosersDraw.Count + record.PlayoffDraw.Count) / 4) / 2 draws</span>
+                        <span class="history-count">@CompletedDrawGroups(record) / @RequiredDrawGroups(record) draws</span>
                     </summary>
                     <div class="history-content">
                         <h3>Lottery inputs</h3>
@@ -399,7 +410,18 @@
             }
         }
 
-        var pickRange = groupName == "Losers" ? "1.01–1.04" : "1.05–1.08";
+        var playoffTeamCount = record?.PlayoffTeamCount ?? league.PlayoffTeamCount;
+        var leagueTeamCount = record?.LeagueTeamCount ?? eligibleTeams.Count;
+        var nonPlayoffTeamCount = Math.Max(0, leagueTeamCount - playoffTeamCount);
+        var participantsCount = eligibleTeams.Count(team => team.LotteryGroup == groupName);
+        var firstPick = groupName == "Losers" ? 1 : nonPlayoffTeamCount + 1;
+        var pickRange = FormatPickRange(firstPick, participantsCount);
+        if (participantsCount == 0)
+        {
+            errorMessage = $"There are no teams assigned to the {groupName.ToLowerInvariant()} lottery.";
+            return;
+        }
+
         busy = true;
         try
         {
@@ -412,6 +434,8 @@
                 CreatedAt = DateTime.UtcNow,
                 ChampionRosterId = championId,
                 RunnerUpRosterId = runnerUpId,
+                LeagueTeamCount = league.Teams.Count,
+                PlayoffTeamCount = league.PlayoffTeamCount,
                 Teams = eligibleTeams.Select(LotteryCalculator.CloneTeam).ToList(),
                 MpfConstant = state.MpfLotteryWeight
             };
@@ -427,7 +451,7 @@
             }
 
             var participants = record.Teams.Where(team => team.LotteryGroup == groupName).ToList();
-            destination.AddRange(LotteryCalculator.DrawGroup(participants, groupName == "Losers" ? 1 : 5));
+            destination.AddRange(LotteryCalculator.DrawGroup(participants, firstPick));
             if (!state.OfficialLotteries.Contains(record)) state.OfficialLotteries.Add(record);
             await StateStore.SaveAsync(state, lifetime.Token);
         }
@@ -449,13 +473,13 @@
         busy = true;
         try
         {
-            if (!await JS.InvokeAsync<bool>("confirm", "Publish the completed 10-team rookie draft order?")) return;
+            if (!await JS.InvokeAsync<bool>("confirm", $"Publish the completed {record.LeagueTeamCount}-team rookie draft order?")) return;
             var picks = GetDraftOrder(record);
-            var expectedPicks = Enumerable.Range(1, 10);
-            if (picks.Count != 10 || picks.Select(pick => pick.RosterId).Distinct(StringComparer.Ordinal).Count() != 10 ||
+            var expectedPicks = Enumerable.Range(1, record.LeagueTeamCount);
+            if (picks.Count != record.LeagueTeamCount || picks.Select(pick => pick.RosterId).Distinct(StringComparer.Ordinal).Count() != record.LeagueTeamCount ||
                 !picks.Select(pick => pick.PickNumber).OrderBy(number => number).SequenceEqual(expectedPicks))
             {
-                throw new InvalidOperationException("The draft order must contain exactly 10 unique teams assigned to picks 1.01 through 1.10 before it can be published.");
+                throw new InvalidOperationException($"The draft order must contain exactly {record.LeagueTeamCount} unique teams assigned to picks 1.01 through 1.{record.LeagueTeamCount:00} before it can be published.");
             }
 
             record.PublishedAt = DateTime.UtcNow;
@@ -483,7 +507,9 @@
 
     private static SleeperTeam? FindTeam(IEnumerable<SleeperTeam> teams, string rosterId) => teams.FirstOrDefault(team => team.RosterId == rosterId);
 
-    private static bool IsOrderComplete(OfficialLottery record) => record.LosersDraw.Count == 4 && record.PlayoffDraw.Count == 4;
+    private static bool IsOrderComplete(OfficialLottery record) =>
+        record.LosersDraw.Count == Math.Max(0, record.LeagueTeamCount - record.PlayoffTeamCount) &&
+        record.PlayoffDraw.Count == Math.Max(0, record.PlayoffTeamCount - 2);
 
     private static List<(int PickNumber, string RosterId, string TeamName, string Source)> GetDraftOrder(OfficialLottery record)
     {
@@ -496,8 +522,8 @@
 
         var runnerUp = FindTeam(record.Teams, record.RunnerUpRosterId);
         var champion = FindTeam(record.Teams, record.ChampionRosterId);
-        if (runnerUp is not null) picks.Add((9, runnerUp.RosterId, runnerUp.TeamName, "Runner-up"));
-        if (champion is not null) picks.Add((10, champion.RosterId, champion.TeamName, "Champion"));
+        if (runnerUp is not null) picks.Add((record.LeagueTeamCount - 1, runnerUp.RosterId, runnerUp.TeamName, "Runner-up"));
+        if (champion is not null) picks.Add((record.LeagueTeamCount, champion.RosterId, champion.TeamName, "Champion"));
         return picks;
     }
 
@@ -539,8 +565,53 @@
     private static string FormatEntries(decimal? value) => value?.ToString("N0") ?? "—";
     private static string FormatOdds(decimal? value) => value is null ? "—" : $"{value.Value:0.00}%";
     private static string GroupCss(string group) => group.ToLowerInvariant();
-    private static string GroupTitle(string group) => group switch { "Exempt" => "Exempt", "Playoff" => "Projected playoff lottery", _ => "Projected losers lottery" };
-    private static string GroupDescription(string group) => group switch { "Exempt" => "Current standings · top two teams are not in the projected lottery", "Playoff" => "Current standings · positions 3–6 · projected picks 1.05–1.08", _ => "Current standings · positions 7–10 · projected picks 1.01–1.04" };
+    private static string GroupTitle(string group) => group switch { "Exempt" => "Exempt", "Playoff" => "Projected playoff lottery", _ => "Projected non-playoff lottery" };
+    private string OddsLabel(string group)
+    {
+        var firstPick = group == "Playoff" ? Math.Max(0, (league?.Teams.Count ?? 0) - (league?.PlayoffTeamCount ?? 0)) + 1 : 1;
+        return PickOddsLabel(firstPick);
+    }
+
+    private static string PickOddsLabel(int pickNumber) => $"{Ordinal(pickNumber)}-pick odds";
+
+    private static string Ordinal(int number)
+    {
+        var lastTwoDigits = number % 100;
+        if (lastTwoDigits is >= 11 and <= 13) return $"{number}th";
+        return (number % 10) switch
+        {
+            1 => $"{number}st",
+            2 => $"{number}nd",
+            3 => $"{number}rd",
+            _ => $"{number}th"
+        };
+    }
+
+    private static string FormatPickRange(int firstPick, int count) => count <= 0
+        ? "No lottery picks"
+        : $"1.{firstPick:00}–1.{firstPick + count - 1:00}";
+
+    private static int RequiredDrawGroups(OfficialLottery record) =>
+        (record.LeagueTeamCount > record.PlayoffTeamCount ? 1 : 0) + (record.PlayoffTeamCount > 2 ? 1 : 0);
+
+    private static int CompletedDrawGroups(OfficialLottery record) =>
+        (record.LeagueTeamCount > record.PlayoffTeamCount && record.LosersDraw.Count == record.LeagueTeamCount - record.PlayoffTeamCount ? 1 : 0) +
+        (record.PlayoffTeamCount > 2 && record.PlayoffDraw.Count == record.PlayoffTeamCount - 2 ? 1 : 0);
+
+    private string GroupDescription(string group)
+    {
+        var teamCount = league?.Teams.Count ?? 0;
+        var playoffCount = league?.PlayoffTeamCount ?? 0;
+        var nonPlayoffCount = Math.Max(0, teamCount - playoffCount);
+        return group switch
+        {
+            "Exempt" => "Current standings · top two teams are not in the projected lottery",
+            "Playoff" when playoffCount <= 2 => "No playoff teams remain in the projected lottery",
+            "Playoff" => $"Current standings · positions 3–{playoffCount} · projected picks {FormatPickRange(nonPlayoffCount + 1, playoffCount - 2)}",
+            _ when nonPlayoffCount == 0 => "No non-playoff teams in this league",
+            _ => $"Current standings · positions {playoffCount + 1}–{teamCount} · projected picks {FormatPickRange(1, nonPlayoffCount)}"
+        };
+    }
 
     public async ValueTask DisposeAsync()
     {

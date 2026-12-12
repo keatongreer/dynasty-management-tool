@@ -21,9 +21,14 @@ public static class LotteryCalculator
             Teams = league.Teams.Select(CloneTeam).ToList()
         };
 
-        if (snapshot.Teams.Count != 10)
+        if (snapshot.Teams.Count is < 8 or > 16)
         {
-            snapshot.Warnings.Add($"This lottery format requires exactly 10 teams; Sleeper returned {snapshot.Teams.Count}.");
+            snapshot.Warnings.Add($"This lottery supports leagues with 8–16 teams; Sleeper returned {snapshot.Teams.Count}.");
+        }
+
+        if (league.PlayoffTeamCount < 2 || league.PlayoffTeamCount > snapshot.Teams.Count)
+        {
+            snapshot.Warnings.Add($"Sleeper's playoff team count ({league.PlayoffTeamCount}) must be between 2 and the league size ({snapshot.Teams.Count}).");
         }
 
         var ordered = snapshot.Teams
@@ -33,15 +38,19 @@ public static class LotteryCalculator
             .ThenBy(team => team.RosterId, StringComparer.Ordinal)
             .ToList();
 
+        var playoffTeamCount = Math.Clamp(league.PlayoffTeamCount, 0, ordered.Count);
         for (var index = 0; index < ordered.Count; index++)
         {
             var team = ordered[index];
             team.StandingRank = index + 1;
-            team.LotteryGroup = index < 2 ? "Exempt" : index < 6 ? "Playoff" : "Losers";
+            team.LotteryGroup = index < 2 ? "Exempt" : index < playoffTeamCount ? "Playoff" : "Losers";
         }
 
         AddBoundaryTieWarning(ordered, 1, snapshot.Warnings);
-        AddBoundaryTieWarning(ordered, 5, snapshot.Warnings);
+        if (playoffTeamCount > 2)
+        {
+            AddBoundaryTieWarning(ordered, playoffTeamCount - 1, snapshot.Warnings);
+        }
         if (snapshot.Teams.Any(team => team.Wins is null || team.Losses is null || team.Ties is null))
         {
             snapshot.Warnings.Add("Wins, losses, or ties are missing for one or more teams; confirm the standings before relying on projected eligibility.");
@@ -69,9 +78,14 @@ public static class LotteryCalculator
         championId = null;
         runnerUpId = null;
         var errors = new List<string>();
-        if (league.Teams.Count != 10)
+        if (league.Teams.Count is < 8 or > 16)
         {
-            errors.Add($"The league must have exactly 10 teams; {league.Teams.Count} were imported.");
+            errors.Add($"The league must have between 8 and 16 teams; {league.Teams.Count} were imported.");
+        }
+
+        if (league.PlayoffTeamCount < 2 || league.PlayoffTeamCount > league.Teams.Count)
+        {
+            errors.Add($"Sleeper's playoff team count ({league.PlayoffTeamCount}) must be between 2 and the league size ({league.Teams.Count}).");
         }
 
         if (league.Teams.Select(team => team.RosterId).Distinct(StringComparer.Ordinal).Count() != league.Teams.Count)
@@ -96,9 +110,9 @@ public static class LotteryCalculator
             errors.Add("The winners bracket contains a roster ID that is not in this league.");
         }
 
-        if (bracketTeams.Count != 6)
+        if (bracketTeams.Count != league.PlayoffTeamCount)
         {
-            errors.Add($"The completed winners bracket must identify exactly 6 playoff teams; {bracketTeams.Count} were found.");
+            errors.Add($"The winners bracket must identify {league.PlayoffTeamCount} playoff teams based on Sleeper's settings; {bracketTeams.Count} were found.");
         }
 
         foreach (var match in league.WinnersBracket.Where(match => !string.IsNullOrWhiteSpace(match.Team1RosterId) && !string.IsNullOrWhiteSpace(match.Team2RosterId)))
@@ -145,10 +159,10 @@ public static class LotteryCalculator
             championId = null;
             runnerUpId = null;
         }
-        else if (bracketTeams.Except(new[] { championId!, runnerUpId! }, StringComparer.Ordinal).Count() != 4 ||
-                 rosterIds.Except(bracketTeams, StringComparer.Ordinal).Count() != 4)
+        else if (bracketTeams.Except(new[] { championId!, runnerUpId! }, StringComparer.Ordinal).Count() != league.PlayoffTeamCount - 2 ||
+                 rosterIds.Except(bracketTeams, StringComparer.Ordinal).Count() != league.Teams.Count - league.PlayoffTeamCount)
         {
-            errors.Add("Final eligibility must contain four non-finalist playoff teams and four non-playoff teams.");
+            errors.Add("Final eligibility does not match the league's playoff team setting and roster size.");
             championId = null;
             runnerUpId = null;
         }
@@ -158,14 +172,14 @@ public static class LotteryCalculator
 
     public static List<DrawSelection> DrawGroup(IReadOnlyCollection<SleeperTeam> teams, int firstPick)
     {
-        if (teams.Count != 4 || teams.Any(team => team.Mpf is null || team.RawEntries is null || team.RawEntries <= 0m))
+        if (teams.Count == 0 || teams.Any(team => team.Mpf is null || team.RawEntries is null || team.RawEntries <= 0m))
         {
-            throw new InvalidOperationException("A lottery requires four teams with valid, positive calculated weights.");
+            throw new InvalidOperationException("A lottery requires teams with valid, positive calculated weights.");
         }
 
         var available = teams.ToList();
         var selections = new List<DrawSelection>(available.Count);
-        for (var offset = 0; offset < 4; offset++)
+        for (var offset = 0; offset < teams.Count; offset++)
         {
             var total = available.Sum(team => team.RawEntries!.Value);
             if (total <= 0m)
@@ -224,7 +238,7 @@ public static class LotteryCalculator
         foreach (var groupName in new[] { "Losers", "Playoff" })
         {
             var group = teams.Where(team => team.LotteryGroup == groupName).ToList();
-            if (group.Count == 4 && group.All(team => team.Mpf is not null))
+            if (group.Count > 0 && group.All(team => team.Mpf is not null))
             {
                 CalculateGroup(group, [], mpfConstant);
             }
@@ -238,6 +252,7 @@ public static class LotteryCalculator
         RosterId = team.RosterId,
         TeamName = team.TeamName,
         ManagerName = team.ManagerName,
+        Avatar = team.Avatar,
         Wins = team.Wins,
         Losses = team.Losses,
         Ties = team.Ties,
