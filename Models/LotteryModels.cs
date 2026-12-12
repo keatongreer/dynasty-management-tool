@@ -10,6 +10,7 @@ public sealed class SleeperLeague
     public string CurrentNflSeason { get; set; } = "";
     public int CurrentNflWeek { get; set; }
     public int RegularSeasonEndWeek { get; set; }
+    public int PlayoffTeamCount { get; set; } = 6;
     public List<SleeperTeam> Teams { get; set; } = [];
     public List<BracketMatch> WinnersBracket { get; set; } = [];
     public List<WeeklyStandingsSnapshot> WeeklyStandings { get; set; } = [];
@@ -35,6 +36,7 @@ public sealed class WeeklyStandingTeam
 {
     public string RosterId { get; set; } = "";
     public string TeamName { get; set; } = "";
+    public string? Avatar { get; set; }
     public int StandingRank { get; set; }
     public int Wins { get; set; }
     public int Losses { get; set; }
@@ -65,6 +67,7 @@ public sealed class SleeperTeam
     public string RosterId { get; set; } = "";
     public string TeamName { get; set; } = "";
     public string ManagerName { get; set; } = "";
+    public string? Avatar { get; set; }
     public int? Wins { get; set; }
     public int? Losses { get; set; }
     public int? Ties { get; set; }
@@ -113,6 +116,8 @@ public sealed class OfficialLottery
     public DateTime? PublishedAt { get; set; }
     public string ChampionRosterId { get; set; } = "";
     public string RunnerUpRosterId { get; set; } = "";
+    public int LeagueTeamCount { get; set; } = 10;
+    public int PlayoffTeamCount { get; set; } = 6;
     public List<SleeperTeam> Teams { get; set; } = [];
     public List<DrawSelection> LosersDraw { get; set; } = [];
     public List<DrawSelection> PlayoffDraw { get; set; } = [];

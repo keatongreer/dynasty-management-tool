@@ -7,7 +7,7 @@
 else
 {
     <div class="standings-chart-wrap">
-        <div class="standings-chart-plot">
+        <div class="standings-chart-plot" role="region" aria-label="Standings chart; scroll horizontally to view all weeks" tabindex="0">
             <svg class="standings-chart" viewBox="0 0 920 340" role="img" aria-label="Team standings rank by week">
                 <foreignObject x="16" y="5" width="48" height="18"><div class="chart-axis-title">RANK</div></foreignObject>
                 @foreach (var rank in Enumerable.Range(1, TeamCount))
@@ -29,21 +29,32 @@ else
                         <polyline class="team-rank-line" points="@string.Join(" ", points.Select(point => $"{X(point.Week)},{Y(point.Rank)}"))" style="stroke:@ColorFor(team.RosterId)" />
                         @foreach (var point in points)
                         {
-                            <circle class="team-rank-point" cx="@X(point.Week)" cy="@Y(point.Rank)" r="4" style="fill:@ColorFor(team.RosterId)">
-                                <title>@team.TeamName · Week @point.Week · Rank #@point.Rank</title>
-                            </circle>
+                            @if (!string.IsNullOrWhiteSpace(team.Avatar))
+                            {
+                                <foreignObject x="@(X(point.Week) - 10)" y="@(Y(point.Rank) - 10)" width="20" height="20">
+                                    <div xmlns="http://www.w3.org/1999/xhtml" class="team-rank-point-image" title="@team.TeamName · Week @point.Week · Rank #@point.Rank">
+                                        <img src="@AvatarUrl(team.Avatar)" alt="" />
+                                    </div>
+                                </foreignObject>
+                            }
+                            else
+                            {
+                                <circle class="team-rank-point" cx="@X(point.Week)" cy="@Y(point.Rank)" r="4" style="fill:@ColorFor(team.RosterId)">
+                                    <title>@team.TeamName · Week @point.Week · Rank #@point.Rank</title>
+                                </circle>
+                            }
                         }
                     }
                 }
             </svg>
         </div>
+        <p class="standings-chart-scroll-hint">Swipe or scroll horizontally to view all weeks.</p>
         <div class="standings-chart-legend">
             @foreach (var team in Teams)
             {
                 <span class="standings-legend-item"><span class="legend-swatch" style="background:@ColorFor(team.RosterId)"></span>@team.TeamName</span>
             }
         </div>
-        <p class="standings-chart-caption">Ranked by cumulative wins, then ties and points scored. Hover a point to see its week and rank.</p>
     </div>
 }
 
@@ -76,6 +87,10 @@ else
     }
 
     private double Y(int rank) => 34 + (rank - 1) * 264d / Math.Max(1, TeamCount - 1);
+
+    private static string AvatarUrl(string avatar) => Uri.TryCreate(avatar, UriKind.Absolute, out var avatarUri) && avatarUri.Scheme == Uri.UriSchemeHttps
+        ? avatar
+        : $"https://sleepercdn.com/avatars/{Uri.EscapeDataString(avatar)}";
 
     private string ColorFor(string rosterId)
     {

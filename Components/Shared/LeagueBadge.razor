@@ -15,7 +15,8 @@
     private string? leagueName;
     private string? leagueIcon;
     private string IconUrl => string.IsNullOrWhiteSpace(leagueIcon)
-        ? "images/football-placeholder.svg"
+        // ? "images/football-placeholder.svg"
+        ? "images/transparentlogo.png"
         : $"https://sleepercdn.com/avatars/{Uri.EscapeDataString(leagueIcon)}";
 
     protected override async Task OnInitializedAsync()

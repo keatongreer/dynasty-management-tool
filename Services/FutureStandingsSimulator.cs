@@ -78,6 +78,7 @@ public static class FutureStandingsSimulator
         IReadOnlyCollection<FutureMatchup> remainingMatchups,
         IReadOnlyDictionary<string, string> selectedResults,
         int selectedWeek,
+        int playoffTeamCount,
         int iterations = PlayoffSimulationIterations)
     {
         if (leagueTeams.Count == 0 || iterations <= 0 || remainingMatchups.Count == 0)
@@ -152,7 +153,7 @@ public static class FutureStandingsSimulator
                 .ThenByDescending(team => team.Ties)
                 .ThenByDescending(team => team.PointsFor)
                 .ThenBy(team => team.RosterId, StringComparer.Ordinal)
-                .Take(Math.Min(6, leagueTeams.Count));
+                .Take(Math.Clamp(playoffTeamCount, 0, leagueTeams.Count));
             foreach (var team in playoffTeams)
             {
                 playoffCounts[team.RosterId]++;
