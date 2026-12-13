@@ -20,6 +20,16 @@ main {
     align-items: center;
 }
 
+.top-row-logo {
+    display: block;
+    width: 128px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    object-fit: contain;
+    transform: translateX(2em);
+}
+
 .top-row ::deep a, .top-row ::deep .btn-link {
     display: inline-flex;
     align-items: center;
@@ -45,6 +55,18 @@ main {
     }
 
 @media (max-width: 640.98px) {
+    main {
+        padding-top: 3.5rem;
+    }
+
+    .top-row {
+        position: fixed;
+        top: 0;
+        right: 0;
+        left: 0;
+        width: 100%;
+    }
+
     .top-row ::deep a, .top-row ::deep .btn-link {
         margin-left: 0;
     }

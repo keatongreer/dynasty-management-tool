@@ -9,15 +9,24 @@ else
     <div class="table-responsive">
         <table class="table lottery-table power-rankings-table">
             <thead>
-                <tr><th>Rank</th><th>Team</th><th>Record</th><th>Win %</th><th>Avg weekly points</th><th>High week</th><th>Low week</th><th>Raw power score</th></tr>
+                <tr>
+                    <th aria-sort="@AriaSortFor(nameof(PowerRankingTeam.Rank))"><button class="power-rank-sort" type="button" @onclick="() => SortBy(nameof(PowerRankingTeam.Rank))">Rank @SortIndicator(nameof(PowerRankingTeam.Rank))</button></th>
+                    <th>Team</th>
+                    <th aria-sort="@AriaSortFor(nameof(PowerRankingTeam.Wins))"><button class="power-rank-sort" type="button" @onclick="() => SortBy(nameof(PowerRankingTeam.Wins))">Record @SortIndicator(nameof(PowerRankingTeam.Wins))</button></th>
+                    <th aria-sort="@AriaSortFor(nameof(PowerRankingTeam.WinPercentage))"><button class="power-rank-sort" type="button" @onclick="() => SortBy(nameof(PowerRankingTeam.WinPercentage))">Win % @SortIndicator(nameof(PowerRankingTeam.WinPercentage))</button></th>
+                    <th aria-sort="@AriaSortFor(nameof(PowerRankingTeam.AverageWeeklyPoints))"><button class="power-rank-sort" type="button" @onclick="() => SortBy(nameof(PowerRankingTeam.AverageWeeklyPoints))">Avg weekly points @SortIndicator(nameof(PowerRankingTeam.AverageWeeklyPoints))</button></th>
+                    <th aria-sort="@AriaSortFor(nameof(PowerRankingTeam.HighestWeeklyPoints))"><button class="power-rank-sort" type="button" @onclick="() => SortBy(nameof(PowerRankingTeam.HighestWeeklyPoints))">High week @SortIndicator(nameof(PowerRankingTeam.HighestWeeklyPoints))</button></th>
+                    <th aria-sort="@AriaSortFor(nameof(PowerRankingTeam.LowestWeeklyPoints))"><button class="power-rank-sort" type="button" @onclick="() => SortBy(nameof(PowerRankingTeam.LowestWeeklyPoints))">Low week @SortIndicator(nameof(PowerRankingTeam.LowestWeeklyPoints))</button></th>
+                    <th aria-sort="@AriaSortFor(nameof(PowerRankingTeam.RawRankingScore))"><button class="power-rank-sort" type="button" @onclick="() => SortBy(nameof(PowerRankingTeam.RawRankingScore))">Raw power score @SortIndicator(nameof(PowerRankingTeam.RawRankingScore))</button></th>
+                </tr>
             </thead>
             <tbody>
-                @foreach (var team in Rankings)
+                @foreach (var team in SortedRankings)
                 {
                     <tr>
                         <td class="rank-cell">#@team.Rank</td>
                         <td><strong>@team.TeamName</strong></td>
-                        <td style="@HeatStyle(team.WinPercentage, Rankings.Select(item => item.WinPercentage))">@team.Wins-@team.Losses-@team.Ties</td>
+                        <td>@team.Wins-@team.Losses-@team.Ties</td>
                         <td style="@HeatStyle(team.WinPercentage, Rankings.Select(item => item.WinPercentage))">@(team.WinPercentage.ToString("P1"))</td>
                         <td style="@HeatStyle(team.AverageWeeklyPoints, Rankings.Select(item => item.AverageWeeklyPoints))">@team.AverageWeeklyPoints.ToString("N2")</td>
                         <td style="@HeatStyle(team.HighestWeeklyPoints, Rankings.Select(item => item.HighestWeeklyPoints))">@team.HighestWeeklyPoints.ToString("N2")</td>
@@ -33,6 +42,47 @@ else
 @code {
     [Parameter, EditorRequired]
     public IReadOnlyList<PowerRankingTeam> Rankings { get; set; } = [];
+
+    private string sortColumn = nameof(PowerRankingTeam.Rank);
+    private bool sortAscending = true;
+
+    private IEnumerable<PowerRankingTeam> SortedRankings => sortAscending
+        ? Rankings.OrderBy(SortValue).ThenBy(team => team.Rank).ThenBy(team => team.TeamName, StringComparer.Ordinal)
+        : Rankings.OrderByDescending(SortValue).ThenBy(team => team.Rank).ThenBy(team => team.TeamName, StringComparer.Ordinal);
+
+    private void SortBy(string column)
+    {
+        if (sortColumn == column)
+        {
+            sortAscending = !sortAscending;
+            return;
+        }
+
+        sortColumn = column;
+        sortAscending = column == nameof(PowerRankingTeam.Rank);
+    }
+
+    private decimal SortValue(PowerRankingTeam team) => sortColumn switch
+    {
+        nameof(PowerRankingTeam.Rank) => team.Rank,
+        nameof(PowerRankingTeam.Wins) => team.Wins,
+        nameof(PowerRankingTeam.Losses) => team.Losses,
+        nameof(PowerRankingTeam.Ties) => team.Ties,
+        nameof(PowerRankingTeam.WinPercentage) => team.WinPercentage,
+        nameof(PowerRankingTeam.AverageWeeklyPoints) => team.AverageWeeklyPoints,
+        nameof(PowerRankingTeam.HighestWeeklyPoints) => team.HighestWeeklyPoints,
+        nameof(PowerRankingTeam.LowestWeeklyPoints) => team.LowestWeeklyPoints,
+        nameof(PowerRankingTeam.RawRankingScore) => team.RawRankingScore,
+        _ => team.Rank
+    };
+
+    private string AriaSortFor(string column) => sortColumn == column
+        ? sortAscending ? "ascending" : "descending"
+        : "none";
+
+    private string SortIndicator(string column) => sortColumn == column
+        ? sortAscending ? "▲" : "▼"
+        : "↕";
 
     private static string? HeatStyle(decimal value, IEnumerable<decimal> values, bool reverse = false)
     {

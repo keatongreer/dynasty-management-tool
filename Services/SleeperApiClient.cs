@@ -23,6 +23,7 @@ public sealed class SleeperApiClient(HttpClient httpClient)
 
         var managers = ReadManagers(users);
         var teams = ReadTeams(rosters, managers);
+        var playoffTeamCount = GetPlayoffTeamCount(league.RootElement);
         var weeklyStandings = await ReadWeeklyStandingsAsync(id, league.RootElement, nflState.RootElement, teams, cancellationToken);
         return new SleeperLeague
         {
@@ -34,6 +35,7 @@ public sealed class SleeperApiClient(HttpClient httpClient)
             CurrentNflSeason = StringValue(nflState.RootElement, "season") ?? "",
             CurrentNflWeek = OptionalIntegerValue(nflState.RootElement, "week") ?? 1,
             RegularSeasonEndWeek = GetRegularSeasonEndWeek(league.RootElement),
+            PlayoffTeamCount = playoffTeamCount,
             Teams = teams,
             WinnersBracket = ReadBracket(bracket),
             WeeklyStandings = weeklyStandings
@@ -59,9 +61,9 @@ public sealed class SleeperApiClient(HttpClient httpClient)
         return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
     }
 
-    private static Dictionary<string, (string Manager, string? Team)> ReadManagers(JsonDocument document)
+    private static Dictionary<string, (string Manager, string? Team, string? Avatar)> ReadManagers(JsonDocument document)
     {
-        var managers = new Dictionary<string, (string, string?)>(StringComparer.Ordinal);
+        var managers = new Dictionary<string, (string, string?, string?)>(StringComparer.Ordinal);
         if (document.RootElement.ValueKind != JsonValueKind.Array)
         {
             throw new InvalidDataException("Sleeper returned an invalid manager list.");
@@ -76,13 +78,19 @@ public sealed class SleeperApiClient(HttpClient httpClient)
             }
 
             var metadata = user.TryGetProperty("metadata", out var value) ? value : default;
-            managers[id] = (StringValue(user, "display_name") ?? id, StringValue(metadata, "team_name"));
+            var avatar = StringValue(metadata, "avatar");
+            if (string.IsNullOrWhiteSpace(avatar))
+            {
+                avatar = StringValue(user, "avatar");
+            }
+
+            managers[id] = (StringValue(user, "display_name") ?? id, StringValue(metadata, "team_name"), avatar);
         }
 
         return managers;
     }
 
-    private static List<SleeperTeam> ReadTeams(JsonDocument document, Dictionary<string, (string Manager, string? Team)> managers)
+    private static List<SleeperTeam> ReadTeams(JsonDocument document, Dictionary<string, (string Manager, string? Team, string? Avatar)> managers)
     {
         if (document.RootElement.ValueKind != JsonValueKind.Array)
         {
@@ -105,13 +113,14 @@ public sealed class SleeperApiClient(HttpClient httpClient)
             }
 
             var ownerId = StringValue(roster, "owner_id");
-            var manager = ownerId is not null && managers.TryGetValue(ownerId, out var found) ? found : (ownerId ?? "Unknown manager", null);
+            var manager = ownerId is not null && managers.TryGetValue(ownerId, out var found) ? found : (ownerId ?? "Unknown manager", null, null);
             var settings = roster.TryGetProperty("settings", out var settingsValue) ? settingsValue : default;
             teams.Add(new SleeperTeam
             {
                 RosterId = rosterId,
                 ManagerName = manager.Item1,
                 TeamName = manager.Item2 ?? manager.Item1,
+                Avatar = manager.Item3,
                 Wins = OptionalIntegerValue(settings, "wins"),
                 Losses = OptionalIntegerValue(settings, "losses"),
                 Ties = OptionalIntegerValue(settings, "ties"),
@@ -198,6 +207,13 @@ public sealed class SleeperApiClient(HttpClient httpClient)
         return playoffStartWeek is > 1 ? playoffStartWeek.Value - 1 : 18;
     }
 
+    private static int GetPlayoffTeamCount(JsonElement league)
+    {
+        var settings = league.TryGetProperty("settings", out var settingsValue) ? settingsValue : default;
+        return OptionalIntegerValue(settings, "playoff_teams")
+            ?? throw new InvalidDataException("Sleeper did not return a valid playoff team count in the league settings.");
+    }
+
     private async Task<List<WeeklyStandingsSnapshot>> ReadWeeklyStandingsAsync(
         string leagueId,
         JsonElement league,
@@ -223,7 +239,8 @@ public sealed class SleeperApiClient(HttpClient httpClient)
         var standings = leagueTeams.ToDictionary(team => team.RosterId, team => new WeeklyStandingTeam
         {
             RosterId = team.RosterId,
-            TeamName = team.TeamName
+            TeamName = team.TeamName,
+            Avatar = team.Avatar
         }, StringComparer.Ordinal);
         var snapshots = new List<WeeklyStandingsSnapshot>();
         for (var week = 1; week <= maxWeek; week++)
@@ -269,6 +286,7 @@ public sealed class SleeperApiClient(HttpClient httpClient)
                 {
                     RosterId = team.RosterId,
                     TeamName = team.TeamName,
+                    Avatar = team.Avatar,
                     StandingRank = index + 1,
                     Wins = team.Wins,
                     Losses = team.Losses,

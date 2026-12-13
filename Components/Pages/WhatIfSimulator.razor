@@ -253,7 +253,8 @@
         if (hasCompleteRemainingSchedule)
         {
             var playoffProbabilities = FutureStandingsSimulator.CalculatePlayoffProbabilities(
-                league.Teams, baseline, remainingMatchups, selectedResults, selectedWeek);
+                league.Teams, baseline, remainingMatchups, selectedResults, selectedWeek,
+                playoffTeamCount: league.PlayoffTeamCount);
             foreach (var team in projectedStandings)
             {
                 team.PlayoffLockPercentage = playoffProbabilities.GetValueOrDefault(team.RosterId);

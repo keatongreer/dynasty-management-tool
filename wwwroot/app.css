@@ -179,6 +179,9 @@ body {
 .power-rankings-card .group-heading h2 { margin: 0 0 3px; font-size: 1.15rem; font-weight: 720; }
 .power-mark { background: #c49a37; }
 .power-rankings-table .power-score { color: #256c50; font-weight: 800; }
+.power-rank-sort { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; letter-spacing: inherit; text-align: left; text-transform: inherit; cursor: pointer; }
+.power-rank-sort:hover, .power-rank-sort:focus-visible { color: var(--green); }
+.power-rank-sort:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 .power-formula-card { margin-top: 20px; padding: 18px 20px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .power-formula-card h2 { margin: 0 0 10px; font-size: 1rem; font-weight: 730; }
 .power-formula-card p { margin: 0 0 7px; }
@@ -210,8 +213,10 @@ body {
 .chart-heading { padding-left: 6px; }
 .chart-mark { background: #546c80; }
 .standings-chart-wrap { padding: 0 12px 10px; }
-.standings-chart-plot { width: 100%; overflow-x: auto; }
+.standings-chart-plot { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.standings-chart-plot:focus-visible { outline: 3px solid #2b795e; outline-offset: 2px; }
 .standings-chart { display: block; width: 100%; min-width: 680px; height: auto; }
+.standings-chart-scroll-hint { display: none; }
 .chart-gridline { stroke: #e8ede9; stroke-width: 1; }
 .chart-axis-title, .chart-axis-label { color: #7a8780; font-family: inherit; font-size: 11px; }
 .chart-axis-title { font-size: 10px; font-weight: 750; letter-spacing: .08em; }
@@ -219,6 +224,8 @@ body {
 .chart-week-label { text-align: center; }
 .team-rank-line { fill: none; stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; }
 .team-rank-point { stroke: #fff; stroke-width: 2; }
+.team-rank-point-image { width: 20px; height: 20px; overflow: hidden; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 3px #0003; }
+.team-rank-point-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .standings-chart-legend { display: flex; flex-wrap: wrap; gap: 9px 16px; padding: 4px 8px; }
 .standings-legend-item { display: inline-flex; align-items: center; gap: 7px; color: #48554e; font-size: .78rem; }
 .legend-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
@@ -243,7 +250,7 @@ body {
 .home-tool-card:hover .home-tool-arrow { color: var(--green); transform: translate(2px, -2px); }
 @media (max-width: 760px) {
     .lottery-header, .league-connect, .official-group-heading { align-items: flex-start; flex-direction: column; }
-    .lottery-header > .league-badge { align-self: flex-end; }
+    .lottery-header > .league-badge { align-self: center; max-width: 100%; margin-left: 0; gap: 11px; padding: 6px 14px 6px 7px; }
     .connect-controls { width: 100%; }
     .league-id-input { flex: 1; width: auto; }
     .official-summary { flex-direction: column; }
@@ -255,12 +262,15 @@ body {
 }
 
 @media (max-width: 640px) {
+    .standings-chart { width: 920px; min-width: 920px; }
+    .standings-chart-scroll-hint { display: block; margin: 4px 8px 8px; color: var(--muted); font-size: .72rem; }
+    .standings-chart-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
+    .standings-legend-item { min-width: 0; overflow-wrap: anywhere; }
     .rookie-lottery-shell { padding: 24px 14px 44px; }
     .rookie-lottery-shell .lottery-header { gap: 10px; margin-bottom: 20px; }
-    .rookie-lottery-shell .lottery-header > .league-badge { align-self: center; max-width: 100%; margin-left: 0; gap: 11px; padding: 6px 14px 6px 7px; }
-    .rookie-lottery-shell .league-badge-frame { flex-basis: 48px; width: 48px; height: 48px; }
-    .rookie-lottery-shell .league-badge-frame img { width: 41px; height: 41px; }
-    .rookie-lottery-shell .league-badge-name { font-size: .94rem; }
+    .league-badge-frame { flex-basis: 48px; width: 48px; height: 48px; }
+    .league-badge-frame img { width: 41px; height: 41px; }
+    .league-badge-name { font-size: .94rem; }
     .rookie-lottery-shell .section-heading { align-items: stretch; flex-direction: column; gap: 12px; margin: 20px 0 14px; }
     .rookie-lottery-shell .section-heading h2 { font-size: 1.25rem; }
     .rookie-lottery-shell .refresh-button { width: 100%; }
@@ -292,7 +302,7 @@ body {
     .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Record"] { order: 3; }
     .rookie-lottery-shell .lottery-group.exempt .projected-lottery-table tbody td[data-label="Record"] { grid-column: 1 / -1; }
     .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Lottery entries"] { order: 4; }
-    .rookie-lottery-shell .projected-lottery-table tbody td[data-label="First-pick odds"], .rookie-lottery-shell .projected-lottery-table tbody td[data-label="Fifth-pick odds"] { order: 5; grid-column: 1 / -1; }
+    .rookie-lottery-shell .projected-lottery-table tbody td[data-label$="-pick odds"] { order: 5; grid-column: 1 / -1; }
     .rookie-lottery-shell .lottery-table td strong { overflow-wrap: anywhere; }
     .rookie-lottery-shell .lottery-table td small { overflow-wrap: anywhere; }
     .rookie-lottery-shell .lottery-table .empty-row { display: block; grid-column: 1 / -1; padding: 16px; }

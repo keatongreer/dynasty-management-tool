@@ -25,14 +25,6 @@
     }
     else
     {
-        <section class="league-connect">
-            <div class="connect-copy">
-                <strong>@league.Name</strong>
-                <span>Season @league.Season · @league.Teams.Count teams · @league.WeeklyStandings.Count completed weeks</span>
-            </div>
-            <span class="sync-note mb-0">Last synced <RelativeTime Timestamp="league.LastSyncedAt" /></span>
-        </section>
-
         <LeagueStandingsByWeekGraph Snapshots="league.WeeklyStandings" />
         <CurrentWeekStandingsGraph Snapshot="latestWeek" LeagueTeams="league.Teams" />
     }
