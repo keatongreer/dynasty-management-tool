@@ -5,6 +5,7 @@
 @inject LeagueSessionState LeagueSession
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>Select League</PageTitle>
 
@@ -24,7 +25,7 @@
         </div>
         <div class="home-league-controls">
             <div class="connect-controls">
-                <input class="form-control league-id-input" @bind="usernameInput" @onblur="HandleUsernameBlurAsync" placeholder="Sleeper username" aria-label="Sleeper username" disabled="@busy" />
+                <input class="form-control league-id-input" @bind="usernameInput" @bind:event="oninput" @bind:after="SaveUsernameAsync" @onkeydown="HandleUsernameKeyDownAsync" @onblur="HandleUsernameBlurAsync" placeholder="Sleeper username" aria-label="Sleeper username" disabled="@busy" />
                 <button class="btn btn-dark" @onclick="FindLeaguesAsync" disabled="@(busy || string.IsNullOrWhiteSpace(usernameInput))">
                     @(lookingUp ? "Finding leagues…" : "Find leagues")
                 </button>
@@ -37,7 +38,7 @@
             else if (availableLeagues.Count > 0)
             {
                 <div class="connect-controls">
-                    <select class="form-select league-picker" @bind="selectedLeagueId" @onblur="HandleSelectedLeagueBlurAsync" aria-label="Select a Sleeper league" disabled="@busy">
+                    <select class="form-select league-picker" @bind="selectedLeagueId" @bind:after="ImportSelectedLeagueAsync" aria-label="Select a Sleeper league" disabled="@busy">
                         <option value="">Select a league</option>
                         @foreach (var option in availableLeagues)
                         {
@@ -106,17 +107,61 @@
     private bool lookingUp;
     private bool lookupCompleted;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         if (!string.IsNullOrWhiteSpace(Configuration["Sleeper:LeagueId"]))
         {
             Navigation.NavigateTo("/lottery", replace: true);
-            return;
+            return Task.CompletedTask;
         }
 
         league = LeagueSession.CurrentLeague;
         leagueInput = league?.LeagueId ?? "";
+        return Task.CompletedTask;
     }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            usernameInput = await JS.InvokeAsync<string?>("dynastyStorage.getUsername") ?? "";
+            var savedLeagueId = await JS.InvokeAsync<string?>("dynastyStorage.getLeagueId");
+            if (league is null && !string.IsNullOrWhiteSpace(savedLeagueId))
+            {
+                leagueInput = savedLeagueId;
+                await ImportLeagueByIdAsync(savedLeagueId);
+            }
+        }
+        catch (Exception exception)
+        {
+            errorMessage = $"Could not restore the saved Sleeper connection: {exception.Message}";
+        }
+        finally
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task SaveUsernameAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("dynastyStorage.saveUsername", usernameInput);
+        }
+        catch (Exception exception)
+        {
+            errorMessage = $"Could not save the Sleeper username in this browser: {exception.Message}";
+        }
+    }
+
+    private Task HandleUsernameKeyDownAsync(KeyboardEventArgs args) => args.Key == "Enter"
+        ? FindLeaguesAsync()
+        : Task.CompletedTask;
 
     private Task HandleUsernameBlurAsync(FocusEventArgs _) => FindLeaguesAsync();
 
@@ -186,6 +231,7 @@
             LeagueSession.SetCurrentLeague(imported);
             league = imported;
             leagueInput = imported.LeagueId;
+            await JS.InvokeVoidAsync("dynastyStorage.saveLeagueId", imported.LeagueId);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
         {
