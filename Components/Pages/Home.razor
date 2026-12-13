@@ -2,7 +2,7 @@
 @rendermode InteractiveServer
 @implements IAsyncDisposable
 @inject SleeperApiClient Sleeper
-@inject LotteryStateStore StateStore
+@inject LeagueSessionState LeagueSession
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject NavigationManager Navigation
 
@@ -13,20 +13,49 @@
         <div>
             <div class="eyebrow">DYNASTY MANAGEMENT TOOL</div>
             <h1>Select a Sleeper league</h1>
-            <p>Enter a league ID to connect or switch the league.</p>
+            <p>Enter your Sleeper username to find and connect one of your leagues.</p>
         </div>
     </header>
 
-    <section class="league-connect">
+    <section class="league-connect home-league-connect">
         <div class="connect-copy">
             <strong>@(league is null ? "Connect your Sleeper league" : league.Name)</strong>
             <span>@(league is null ? "Import league managers, standings, and potential points." : $"Season {league.Season} · {league.Teams.Count} rosters connected")</span>
         </div>
-        <div class="connect-controls">
-            <input class="form-control league-id-input" @bind="leagueInput" placeholder="Sleeper league ID" aria-label="Sleeper league ID" disabled="@busy" />
-            <button class="btn btn-dark" @onclick="ImportLeagueAsync" disabled="@(busy || string.IsNullOrWhiteSpace(leagueInput))">
-                @(busy ? "Connecting…" : league is null ? "Connect league" : "Switch / refresh")
-            </button>
+        <div class="home-league-controls">
+            <div class="connect-controls">
+                <input class="form-control league-id-input" @bind="usernameInput" @onblur="HandleUsernameBlurAsync" placeholder="Sleeper username" aria-label="Sleeper username" disabled="@busy" />
+                <button class="btn btn-dark" @onclick="FindLeaguesAsync" disabled="@(busy || string.IsNullOrWhiteSpace(usernameInput))">
+                    @(lookingUp ? "Finding leagues…" : "Find leagues")
+                </button>
+            </div>
+
+            @if (lookupCompleted && availableLeagues.Count == 0)
+            {
+                <p class="league-lookup-note mb-0">No NFL leagues found for this username in the current season.</p>
+            }
+            else if (availableLeagues.Count > 0)
+            {
+                <div class="connect-controls">
+                    <select class="form-select league-picker" @bind="selectedLeagueId" @onblur="HandleSelectedLeagueBlurAsync" aria-label="Select a Sleeper league" disabled="@busy">
+                        <option value="">Select a league</option>
+                        @foreach (var option in availableLeagues)
+                        {
+                            <option value="@option.LeagueId">@option.Name · @option.Season@(option.TeamCount is null ? "" : $" · {option.TeamCount} teams")</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <details class="manual-league-entry">
+                <summary>Connect with a league ID instead</summary>
+                <div class="connect-controls mt-2">
+                    <input class="form-control league-id-input" @bind="leagueInput" @onblur="HandleLeagueIdBlurAsync" placeholder="Sleeper league ID" aria-label="Sleeper league ID" disabled="@busy" />
+                    <button class="btn btn-outline-dark" @onclick="ImportLeagueAsync" disabled="@(busy || string.IsNullOrWhiteSpace(leagueInput))">
+                        @(busy && !lookingUp ? "Connecting…" : league is null ? "Connect league" : "Switch / refresh")
+                    </button>
+                </div>
+            </details>
         </div>
     </section>
 
@@ -68,9 +97,14 @@
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private SleeperLeague? league;
+    private List<SleeperLeagueOption> availableLeagues = [];
+    private string usernameInput = "";
+    private string selectedLeagueId = "";
     private string leagueInput = "";
     private string? errorMessage;
     private bool busy;
+    private bool lookingUp;
+    private bool lookupCompleted;
 
     protected override async Task OnInitializedAsync()
     {
@@ -80,21 +114,62 @@
             return;
         }
 
-        var state = await StateStore.GetStateAsync(lifetime.Token);
-        league = state.CurrentLeague;
+        league = LeagueSession.CurrentLeague;
         leagueInput = league?.LeagueId ?? "";
     }
 
-    private async Task ImportLeagueAsync()
+    private Task HandleUsernameBlurAsync(FocusEventArgs _) => FindLeaguesAsync();
+
+    private Task HandleLeagueIdBlurAsync(FocusEventArgs _) => ImportLeagueAsync();
+
+    private Task HandleSelectedLeagueBlurAsync(FocusEventArgs _) => ImportSelectedLeagueAsync();
+
+    private async Task FindLeaguesAsync()
+    {
+        if (busy || string.IsNullOrWhiteSpace(usernameInput))
+        {
+            return;
+        }
+
+        busy = true;
+        lookingUp = true;
+        lookupCompleted = false;
+        availableLeagues = [];
+        selectedLeagueId = "";
+        errorMessage = null;
+        try
+        {
+            availableLeagues = await Sleeper.FindUserLeaguesAsync(usernameInput.Trim(), lifetime.Token);
+            lookupCompleted = true;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            lookingUp = false;
+            busy = false;
+        }
+    }
+
+    private Task ImportSelectedLeagueAsync() => ImportLeagueByIdAsync(selectedLeagueId);
+
+    private Task ImportLeagueAsync() => ImportLeagueByIdAsync(leagueInput);
+
+    private async Task ImportLeagueByIdAsync(string leagueId)
     {
         if (busy)
         {
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(leagueInput))
+        if (string.IsNullOrWhiteSpace(leagueId))
         {
-            errorMessage = "Enter a Sleeper league ID to continue.";
+            errorMessage = "Select a league or enter a Sleeper league ID to continue.";
             return;
         }
 
@@ -102,15 +177,13 @@
         errorMessage = null;
         try
         {
-            var imported = await Sleeper.ImportLeagueAsync(leagueInput.Trim(), lifetime.Token);
+            var imported = await Sleeper.ImportLeagueAsync(leagueId.Trim(), lifetime.Token);
             if (imported.Teams.Select(team => team.RosterId).Distinct(StringComparer.Ordinal).Count() != imported.Teams.Count)
             {
                 throw new InvalidDataException("Sleeper returned duplicate roster IDs; the league cannot be synchronized safely.");
             }
 
-            var state = await StateStore.GetStateAsync(lifetime.Token);
-            state.CurrentLeague = imported;
-            await StateStore.SaveAsync(state, lifetime.Token);
+            LeagueSession.SetCurrentLeague(imported);
             league = imported;
             leagueInput = imported.LeagueId;
         }

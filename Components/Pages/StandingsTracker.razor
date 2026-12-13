@@ -1,6 +1,6 @@
 @page "/standings"
 @rendermode InteractiveServer
-@inject LotteryStateStore StateStore
+@inject LeagueSessionState LeagueSession
 
 <PageTitle>Standings Tracker</PageTitle>
 
@@ -34,9 +34,9 @@
     private SleeperLeague? league;
     private WeeklyStandingsSnapshot? latestWeek => league?.WeeklyStandings.OrderBy(snapshot => snapshot.Week).LastOrDefault();
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
-        var state = await StateStore.GetStateAsync();
-        league = state.CurrentLeague;
+        league = LeagueSession.CurrentLeague;
+        return Task.CompletedTask;
     }
 }

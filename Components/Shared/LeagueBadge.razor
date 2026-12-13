@@ -1,5 +1,5 @@
 @implements IDisposable
-@inject LotteryStateStore StateStore
+@inject LeagueSessionState LeagueSession
 
 @if (!string.IsNullOrWhiteSpace(leagueName))
 {
@@ -18,26 +18,26 @@
         ? "images/football-placeholder.svg"
         : $"https://sleepercdn.com/avatars/{Uri.EscapeDataString(leagueIcon)}";
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        StateStore.StateChanged += OnStateChanged;
-        UpdateLeague(await StateStore.GetStateAsync());
+        LeagueSession.Changed += OnLeagueChanged;
+        UpdateLeague();
     }
 
-    private void OnStateChanged(LotteryAppState state)
+    private void OnLeagueChanged()
     {
         _ = InvokeAsync(() =>
         {
-            UpdateLeague(state);
+            UpdateLeague();
             StateHasChanged();
         });
     }
 
-    private void UpdateLeague(LotteryAppState state)
+    private void UpdateLeague()
     {
-        leagueName = state.CurrentLeague?.Name;
-        leagueIcon = state.CurrentLeague?.Icon;
+        leagueName = LeagueSession.CurrentLeague?.Name;
+        leagueIcon = LeagueSession.CurrentLeague?.Icon;
     }
 
-    public void Dispose() => StateStore.StateChanged -= OnStateChanged;
+    public void Dispose() => LeagueSession.Changed -= OnLeagueChanged;
 }
