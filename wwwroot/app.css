@@ -96,6 +96,13 @@ body {
 .connect-copy { display: grid; justify-content: start; gap: 4px; }
 .connect-copy strong { font-size: 1rem; }
 .league-id-input { width: min(260px, 48vw); }
+.home-league-connect { align-items: flex-start; }
+.home-league-controls { display: grid; width: min(100%, 560px); gap: 12px; }
+.home-league-controls .connect-controls { justify-content: flex-start; }
+.league-picker { min-width: 0; }
+.league-lookup-note { color: var(--muted); font-size: .86rem; }
+.manual-league-entry { color: var(--muted); font-size: .84rem; }
+.manual-league-entry summary { cursor: pointer; }
 .lottery-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--line); margin-bottom: 28px; }
 .tab-button { padding: 12px 15px; color: #64716b; background: none; border: 0; border-bottom: 2px solid transparent; font-weight: 650; }
 .tab-button.active { color: var(--green); border-bottom-color: var(--green); }
@@ -252,6 +259,7 @@ body {
     .lottery-header, .league-connect, .official-group-heading { align-items: flex-start; flex-direction: column; }
     .lottery-header > .league-badge { align-self: center; max-width: 100%; margin-left: 0; gap: 11px; padding: 6px 14px 6px 7px; }
     .connect-controls { width: 100%; }
+    .home-league-controls { width: 100%; }
     .league-id-input { flex: 1; width: auto; }
     .official-summary { flex-direction: column; }
     .what-if-grid, .future-matchups { grid-template-columns: 1fr; }

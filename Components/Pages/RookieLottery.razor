@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject SleeperApiClient Sleeper
 @inject LotteryStateStore StateStore
+@inject LeagueSessionState LeagueSession
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
@@ -332,7 +333,7 @@
             return;
         }
 
-        league = state.CurrentLeague;
+        league = LeagueSession.CurrentLeague;
         projection = league is null ? null : LotteryCalculator.CreateProjection(league, state.MpfLotteryWeight);
     }
 
@@ -379,8 +380,7 @@
             var newProjection = LotteryCalculator.CreateProjection(imported, state.MpfLotteryWeight);
             league = imported;
             projection = newProjection;
-            state.CurrentLeague = imported;
-            await StateStore.SaveAsync(state, lifetime.Token);
+            LeagueSession.SetCurrentLeague(imported);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
         {

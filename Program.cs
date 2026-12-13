@@ -7,6 +7,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddHttpClient<SleeperApiClient>(client =>
     client.BaseAddress = new Uri("https://api.sleeper.app"));
+builder.Services.AddScoped<LeagueSessionState>();
 builder.Services.AddSingleton<LotteryStateStore>();
 
 var app = builder.Build();
