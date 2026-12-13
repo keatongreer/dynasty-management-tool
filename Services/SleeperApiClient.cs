@@ -7,6 +7,52 @@ namespace DynastyManagementTool.Services;
 
 public sealed class SleeperApiClient(HttpClient httpClient)
 {
+    public async Task<List<SleeperLeagueOption>> FindUserLeaguesAsync(string username, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            throw new ArgumentException("Enter a Sleeper username.", nameof(username));
+        }
+
+        var normalizedUsername = username.Trim();
+        using var user = await GetJsonAsync(
+            $"/v1/user/{Uri.EscapeDataString(normalizedUsername)}",
+            cancellationToken,
+            $"Sleeper could not find the user \"{normalizedUsername}\". Check the username and try again.");
+        var userId = StringValue(user.RootElement, "user_id");
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            throw new InvalidDataException("Sleeper returned a user without a user ID.");
+        }
+
+        using var nflState = await GetJsonAsync("/state/nfl", cancellationToken);
+        var season = StringValue(nflState.RootElement, "season");
+        if (string.IsNullOrWhiteSpace(season))
+        {
+            throw new InvalidDataException("Sleeper did not return the current NFL season.");
+        }
+
+        using var leagues = await GetJsonAsync(
+            $"/v1/user/{Uri.EscapeDataString(userId)}/leagues/nfl/{Uri.EscapeDataString(season)}",
+            cancellationToken);
+        if (leagues.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidDataException("Sleeper returned an invalid user league list.");
+        }
+
+        return leagues.RootElement.EnumerateArray()
+            .Select(item => new SleeperLeagueOption
+            {
+                LeagueId = StringValue(item, "league_id") ?? "",
+                Name = StringValue(item, "name") ?? "Unnamed Sleeper league",
+                Season = StringValue(item, "season") ?? season,
+                TeamCount = OptionalIntegerValue(item, "total_rosters")
+            })
+            .Where(item => !string.IsNullOrWhiteSpace(item.LeagueId))
+            .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     public async Task<SleeperLeague> ImportLeagueAsync(string leagueId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(leagueId))
@@ -42,11 +88,16 @@ public sealed class SleeperApiClient(HttpClient httpClient)
         };
     }
 
-    private async Task<JsonDocument> GetJsonAsync(string path, CancellationToken cancellationToken)
+    private async Task<JsonDocument> GetJsonAsync(string path, CancellationToken cancellationToken, string? notFoundMessage = null)
     {
         using var response = await httpClient.GetAsync(path, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
+            if (notFoundMessage is not null)
+            {
+                throw new InvalidOperationException(notFoundMessage);
+            }
+
             var leagueId = path.Split('/', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(2);
             var resource = leagueId is null ? path : $"league ID {leagueId}";
             throw new InvalidOperationException($"Sleeper could not find {resource}. Check the league ID and try again.");

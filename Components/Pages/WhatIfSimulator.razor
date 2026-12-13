@@ -1,7 +1,7 @@
 @page "/what-if"
 @rendermode InteractiveServer
 @implements IAsyncDisposable
-@inject LotteryStateStore StateStore
+@inject LeagueSessionState LeagueSession
 @inject SleeperApiClient Sleeper
 
 <PageTitle>What-If Simulator</PageTitle>
@@ -110,7 +110,6 @@
 </div>
 
 @code {
-    private LotteryAppState state = new();
     private SleeperLeague? league;
     private List<FutureMatchup> matchups = [];
     private List<FutureMatchup> remainingMatchups = [];
@@ -146,10 +145,10 @@
         }
     }
 
-    private async Task RefreshStateAsync()
+    private Task RefreshStateAsync()
     {
-        state = await StateStore.GetStateAsync(lifetime.Token);
-        league = state.CurrentLeague;
+        league = LeagueSession.CurrentLeague;
+        return Task.CompletedTask;
     }
 
     private Task OnWeekChangedAsync(ChangeEventArgs args)

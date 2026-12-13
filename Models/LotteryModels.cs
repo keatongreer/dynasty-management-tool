@@ -1,5 +1,13 @@
 namespace DynastyManagementTool.Models;
 
+public sealed class SleeperLeagueOption
+{
+    public string LeagueId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Season { get; set; } = "";
+    public int? TeamCount { get; set; }
+}
+
 public sealed class SleeperLeague
 {
     public string LeagueId { get; set; } = "";
@@ -125,7 +133,6 @@ public sealed class OfficialLottery
 
 public sealed class LotteryAppState
 {
-    public SleeperLeague? CurrentLeague { get; set; }
     public decimal MpfLotteryWeight { get; set; } = 200m;
     public List<OfficialLottery> OfficialLotteries { get; set; } = [];
 }

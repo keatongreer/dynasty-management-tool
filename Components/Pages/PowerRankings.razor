@@ -1,6 +1,6 @@
 @page "/power-rankings"
 @rendermode InteractiveServer
-@inject LotteryStateStore StateStore
+@inject LeagueSessionState LeagueSession
 
 <PageTitle>Power Rankings</PageTitle>
 
@@ -67,10 +67,10 @@
     private SleeperLeague? league;
     private List<PowerRankingTeam> rankings = [];
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
-        var state = await StateStore.GetStateAsync();
-        league = state.CurrentLeague;
+        league = LeagueSession.CurrentLeague;
         rankings = league is null ? [] : PowerRankingCalculator.Calculate(league.WeeklyStandings);
+        return Task.CompletedTask;
     }
 }
