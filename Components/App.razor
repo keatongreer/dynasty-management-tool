@@ -7,6 +7,10 @@
     <base href="/" />
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" href="https://fonts.gstatic.com/s/michroma/v21/PN_zRfy9qWD8fEagAMg6.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&display=block" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["DynastyManagementTool.styles.css"]" />
@@ -17,6 +21,7 @@
 <body>
     <Routes />
     <ReconnectModal />
+    <script src="js/sleeper-storage.js"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 

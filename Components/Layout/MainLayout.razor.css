@@ -20,6 +20,16 @@ main {
     align-items: center;
 }
 
+.top-row-brand {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #000;
+    font-family: 'Michroma', sans-serif;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
 .top-row-logo {
     display: block;
     width: 128px;
@@ -27,7 +37,20 @@ main {
     margin: 0;
     padding: 0;
     object-fit: contain;
+}
+
+.top-row ::deep .top-row-logo-link {
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: 3px 4px;
+    background: transparent;
+    line-height: 0;
     transform: translateX(2em);
+}
+
+.top-row ::deep .top-row-logo-link:hover {
+    color: inherit;
+    background: transparent;
 }
 
 .top-row ::deep a, .top-row ::deep .btn-link {
