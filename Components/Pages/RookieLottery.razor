@@ -343,29 +343,23 @@
 
     private Task RefreshLeagueAsync() => league is null ? Task.CompletedTask : SyncLeagueAsync(league.LeagueId);
 
-    private async Task OnMpfLotteryWeightChangedAsync(ChangeEventArgs args)
+    private Task OnMpfLotteryWeightChangedAsync(ChangeEventArgs args)
     {
         if (!decimal.TryParse(args.Value?.ToString(), out var mpfConstant) ||
             !LotteryCalculator.SupportedMpfConstants.Contains(mpfConstant))
         {
             errorMessage = "Select Heavy (100), Medium (200), or Light (300) for the MPF lottery weight.";
-            return;
+            return Task.CompletedTask;
         }
 
         state.MpfLotteryWeight = mpfConstant;
         errorMessage = null;
-        try
+        if (league is not null)
         {
-            if (league is not null)
-            {
-                projection = LotteryCalculator.CreateProjection(league, mpfConstant);
-            }
-            await StateStore.SaveAsync(state, lifetime.Token);
+            projection = LotteryCalculator.CreateProjection(league, mpfConstant);
         }
-        catch (Exception exception)
-        {
-            errorMessage = exception.Message;
-        }
+
+        return Task.CompletedTask;
     }
 
     private async Task SyncLeagueAsync(string leagueId)
@@ -457,7 +451,7 @@
             var participants = record.Teams.Where(team => team.LotteryGroup == groupName).ToList();
             destination.AddRange(LotteryCalculator.DrawGroup(participants, firstPick));
             if (!state.OfficialLotteries.Contains(record)) state.OfficialLotteries.Add(record);
-            await StateStore.SaveAsync(state, lifetime.Token);
+            await StateStore.SaveOfficialResultsAsync(state, lifetime.Token);
         }
         catch (Exception exception)
         {
@@ -487,7 +481,7 @@
             }
 
             record.PublishedAt = DateTime.UtcNow;
-            await StateStore.SaveAsync(state, lifetime.Token);
+            await StateStore.SaveOfficialResultsAsync(state, lifetime.Token);
             errorMessage = null;
         }
         catch (Exception exception)

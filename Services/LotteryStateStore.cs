@@ -12,6 +12,9 @@ public sealed class LotteryStateStore(IConfiguration configuration)
     private LotteryAppState? state;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    private const int MaxRetries = 3;
+    private const int InitialDelayMilliseconds = 500;
+
     public async Task<LotteryAppState> GetStateAsync(CancellationToken cancellationToken = default)
     {
         await gate.WaitAsync(cancellationToken);
@@ -30,15 +33,17 @@ public sealed class LotteryStateStore(IConfiguration configuration)
         }
     }
 
-    public async Task SaveAsync(LotteryAppState newState, CancellationToken cancellationToken = default)
+    public async Task SaveOfficialResultsAsync(LotteryAppState newState, CancellationToken cancellationToken = default)
     {
         await gate.WaitAsync(cancellationToken);
         try
         {
-            await using var connection = new SqlConnection(GetConnectionString());
-            await connection.OpenAsync(cancellationToken);
-            await EnsureDatabaseTableAsync(connection, cancellationToken);
-            await UpsertDatabaseStateAsync(connection, newState, cancellationToken);
+            await ExecuteWithRetryAsync(async () =>
+            {
+                await using var connection = new SqlConnection(GetConnectionString());
+                await connection.OpenAsync(cancellationToken);
+                await UpsertDatabaseStateAsync(connection, newState, cancellationToken);
+            }, cancellationToken);
             state = newState;
         }
         finally
@@ -53,40 +58,67 @@ public sealed class LotteryStateStore(IConfiguration configuration)
 
     private async Task<LotteryAppState> LoadStateFromDatabaseAsync(CancellationToken cancellationToken)
     {
-        await using var connection = new SqlConnection(GetConnectionString());
-        await connection.OpenAsync(cancellationToken);
-        await EnsureDatabaseTableAsync(connection, cancellationToken);
-
-        await using (var command = new SqlCommand("SELECT Payload FROM dbo.LotteryAppState WHERE StateId = 1;", connection))
+        return await ExecuteWithRetryAsync(async () =>
         {
-            var payload = await command.ExecuteScalarAsync(cancellationToken);
-            if (payload is string json)
+            await using var connection = new SqlConnection(GetConnectionString());
+            await connection.OpenAsync(cancellationToken);
+
+            await using (var command = new SqlCommand("SELECT Payload FROM dbo.LotteryAppState WHERE StateId = 1;", connection))
             {
-                return JsonSerializer.Deserialize<LotteryAppState>(json, JsonOptions)
-                    ?? throw new InvalidDataException("The Azure SQL lottery state row contains no state object.");
+                var payload = await command.ExecuteScalarAsync(cancellationToken);
+                if (payload is string json)
+                {
+                    return JsonSerializer.Deserialize<LotteryAppState>(json, JsonOptions)
+                        ?? throw new InvalidDataException("The Azure SQL lottery state row contains no state object.");
+                }
+            }
+
+            return new LotteryAppState();
+        }, cancellationToken);
+    }
+
+    private async Task ExecuteWithRetryAsync(Func<Task> operation, CancellationToken cancellationToken)
+    {
+        await ExecuteWithRetryAsync(async () =>
+        {
+            await operation();
+            return true;
+        }, cancellationToken);
+    }
+
+    private async Task<T> ExecuteWithRetryAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken)
+    {
+        int delayMilliseconds = InitialDelayMilliseconds;
+
+        for (int attempt = 0; attempt < MaxRetries; attempt++)
+        {
+            try
+            {
+                return await operation();
+            }
+            catch (SqlException ex) when (IsTransientError(ex) && attempt < MaxRetries - 1)
+            {
+                await Task.Delay(delayMilliseconds, cancellationToken);
+                delayMilliseconds *= 2;
             }
         }
 
-        return new LotteryAppState();
+        // Final attempt without catching (let exception propagate)
+        return await operation();
     }
 
-    private static async Task EnsureDatabaseTableAsync(SqlConnection connection, CancellationToken cancellationToken)
+    private static bool IsTransientError(SqlException ex)
     {
-        const string sql = """
-            IF OBJECT_ID(N'dbo.LotteryAppState', N'U') IS NULL
-            BEGIN
-                CREATE TABLE dbo.LotteryAppState
-                (
-                    StateId tinyint NOT NULL CONSTRAINT PK_LotteryAppState PRIMARY KEY,
-                    Payload nvarchar(max) NOT NULL,
-                    UpdatedAt datetime2(7) NOT NULL CONSTRAINT DF_LotteryAppState_UpdatedAt DEFAULT SYSUTCDATETIME(),
-                    CONSTRAINT CK_LotteryAppState_StateId CHECK (StateId = 1),
-                    CONSTRAINT CK_LotteryAppState_Payload CHECK (ISJSON(Payload) = 1)
-                );
-            END;
-            """;
-        await using var command = new SqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        const int TimeoutError = -2;
+        const int ConnectionTimeoutError = -1;
+
+        // SQL Server transient error numbers
+        int[] transientErrorNumbers = { 20, 64, 233, 40197, 40501, 40613, 49918, 49919, 49920 };
+
+        if (ex.Number == TimeoutError || ex.Number == ConnectionTimeoutError)
+            return true;
+
+        return transientErrorNumbers.Contains(ex.Number);
     }
 
     private static async Task UpsertDatabaseStateAsync(
