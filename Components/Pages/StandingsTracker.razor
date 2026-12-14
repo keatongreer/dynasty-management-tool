@@ -15,7 +15,7 @@
             <h1>Standings Tracker</h1>
             <p>Follow every team’s cumulative league rank week by week through the regular season.</p>
         </div>
-        <LeagueBadge />
+        <LeagueBadge OnStateChanged="HandleChildStateChanged" />
     </header>
 
     @if (league is null)
@@ -42,5 +42,10 @@
     {
         league = LeagueSession.CurrentLeague;
         return Task.CompletedTask;
+    }
+
+    private void HandleChildStateChanged()
+    {
+        OnInitializedAsync();
     }
 }

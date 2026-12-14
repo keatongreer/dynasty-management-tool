@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject SleeperApiClient Sleeper
 @inject LeagueSessionState LeagueSession
+@inject LeagueCacheService LeagueCache
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -207,6 +208,7 @@
         try
         {
             availableLeagues = await Sleeper.FindUserLeaguesAsync(usernameInput.Trim(), lifetime.Token);
+            await LeagueCache.SaveLeaguesAsync(availableLeagues, usernameInput.Trim());
             lookupCompleted = true;
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
@@ -251,6 +253,7 @@
             }
 
             LeagueSession.SetCurrentLeague(imported);
+            await LeagueCache.SaveLeagueDetailsAsync(imported);
             league = imported;
             leagueInput = imported.LeagueId;
             await JS.InvokeVoidAsync("dynastyStorage.saveLeagueId", imported.LeagueId);

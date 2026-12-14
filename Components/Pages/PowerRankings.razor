@@ -15,7 +15,7 @@
             <h1>Power Rankings</h1>
             <p>A points-and-results view of team performance through the current season.</p>
         </div>
-        <LeagueBadge />
+        <LeagueBadge OnStateChanged="HandleChildStateChanged" />
     </header>
 
     @if (league is null)
@@ -76,5 +76,10 @@
         league = LeagueSession.CurrentLeague;
         rankings = league is null ? [] : PowerRankingCalculator.Calculate(league.WeeklyStandings);
         return Task.CompletedTask;
+    }
+
+    private void HandleChildStateChanged()
+    {
+        OnInitializedAsync();
     }
 }
