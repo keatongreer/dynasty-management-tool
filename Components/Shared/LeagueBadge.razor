@@ -1,34 +1,109 @@
 @implements IDisposable
 @inject LeagueSessionState LeagueSession
+@inject LeagueCacheService LeagueCache
+@inject SleeperApiClient Sleeper
+@inject NavigationManager Navigation
 
 @if (!string.IsNullOrWhiteSpace(leagueName))
 {
-    <div class="league-badge" title="@leagueName" aria-label="Connected league: @leagueName">
-        <span class="league-badge-frame">
-            <img src="@IconUrl" alt="" />
-        </span>
-        <span class="league-badge-name">@leagueName</span>
+    <div class="league-badge-dropdown" @ref="dropdownElement">
+        <button class="league-badge" 
+                @onclick="ToggleDropdown" 
+                title="@leagueName" 
+                aria-label="Connected league: @leagueName. Click to view options"
+                aria-expanded="@isOpen"
+                aria-haspopup="menu">
+            <span class="league-badge-frame">
+                <img src="@IconUrl" alt="" />
+            </span>
+            <span class="league-badge-name">@leagueName</span>
+            <span class="league-badge-chevron">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </span>
+        </button>
+
+        @if (isOpen)
+        {
+            <div class="league-badge-menu" role="menu">
+                @if (cachedLeagues.Count > 0)
+                {
+                    <div class="league-badge-menu-header">
+                        <span class="league-badge-menu-title">Your Leagues</span>
+                    </div>
+                    <div style="max-height: 300px; overflow-y: auto;">
+                        @foreach (var league in cachedLeagues)
+                        {
+                            var isCurrentLeague = league.LeagueId == LeagueSession.CurrentLeague?.LeagueId;
+                            <button class="league-badge-menu-item @(isCurrentLeague ? "league-badge-menu-current" : "league-badge-menu-action")" 
+                                    @onclick="() => SwitchLeagueAsync(league.LeagueId)" 
+                                    role="menuitem"
+                                    disabled="@(isLoading || isCurrentLeague)">
+                                @if (isCurrentLeague)
+                                {
+                                    <span class="league-badge-menu-icon">✓</span>
+                                }
+                                else
+                                {
+                                    <span class="league-badge-menu-icon">⚪</span>
+                                }
+                                <span class="league-badge-menu-text">@league.Name</span>
+                            </button>
+                        }
+                    </div>
+                    <div class="league-badge-menu-divider"></div>
+                }
+                <button class="league-badge-menu-item league-badge-menu-action" @onclick="GoToHomeAsync" role="menuitem" disabled="@isLoading">
+                    <span class="league-badge-menu-icon">↔</span>
+                    <span class="league-badge-menu-text">Switch / Add Leagues</span>
+                </button>
+            </div>
+        }
     </div>
 }
 
 @code {
+    [Parameter]
+    public EventCallback OnStateChanged { get; set; }
     private string? leagueName;
     private string? leagueIcon;
+    private bool isOpen;
+    private bool isLoading;
+    private ElementReference dropdownElement;
+    private List<LeagueCacheService.LeagueSummary> cachedLeagues = [];
+
     private string IconUrl => string.IsNullOrWhiteSpace(leagueIcon)
         ? "images/football-placeholder.svg"
         : $"https://sleepercdn.com/avatars/{Uri.EscapeDataString(leagueIcon)}";
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         LeagueSession.Changed += OnLeagueChanged;
         UpdateLeague();
+        await LoadCachedLeaguesAsync();
+    }
+
+    private async Task LoadCachedLeaguesAsync()
+    {
+        try
+        {
+            cachedLeagues = await LeagueCache.GetCachedLeaguesAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to load cached leagues in badge: {ex.Message}");
+            cachedLeagues = [];
+        }
     }
 
     private void OnLeagueChanged()
     {
-        _ = InvokeAsync(() =>
+        _ = InvokeAsync(async () =>
         {
             UpdateLeague();
+            await LoadCachedLeaguesAsync();
+            isOpen = false;
             StateHasChanged();
         });
     }
@@ -37,6 +112,51 @@
     {
         leagueName = LeagueSession.CurrentLeague?.Name;
         leagueIcon = LeagueSession.CurrentLeague?.Icon;
+    }
+
+    private void ToggleDropdown()
+    {
+        isOpen = !isOpen;
+    }
+
+    private async Task SwitchLeagueAsync(string leagueId)
+    {
+        if (isLoading || leagueId == LeagueSession.CurrentLeague?.LeagueId)
+        {
+            return;
+        }
+
+        isLoading = true;
+        isOpen = false;
+        try
+        {
+            var league = await Sleeper.ImportLeagueAsync(leagueId);
+            LeagueSession.SetCurrentLeague(league);
+            await LeagueCache.SaveLeagueDetailsAsync(league);
+            StateHasChanged();
+            await OnStateChanged.InvokeAsync();
+
+            // var currentPage = Navigation.Uri.Split('/').Last();
+            // if (!string.IsNullOrEmpty(currentPage) && currentPage != "")
+            // {
+            //     Navigation.NavigateTo($"/{currentPage}", forceLoad: true);
+            // }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to switch league: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private Task GoToHomeAsync()
+    {
+        isOpen = false;
+        Navigation.NavigateTo("/");
+        return Task.CompletedTask;
     }
 
     public void Dispose() => LeagueSession.Changed -= OnLeagueChanged;

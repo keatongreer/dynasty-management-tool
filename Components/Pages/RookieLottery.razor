@@ -19,7 +19,7 @@
             <div class="eyebrow">DYNASTY MANAGEMENT TOOL</div>
             <h1>Rookie Draft Lottery</h1>
         </div>
-        <LeagueBadge />
+        <LeagueBadge OnStateChanged="HandleChildStateChanged" />
     </header>
     @* <div class="lottery-status-row">
         <span class="status-pill @(league is null ? "status-muted" : "")">
@@ -339,6 +339,11 @@
 
         league = LeagueSession.CurrentLeague;
         projection = league is null ? null : LotteryCalculator.CreateProjection(league, state.MpfLotteryWeight);
+    }
+
+    private async Task HandleChildStateChanged()
+    {
+        await OnInitializedAsync();
     }
 
     private Task RefreshLeagueAsync() => league is null ? Task.CompletedTask : SyncLeagueAsync(league.LeagueId);

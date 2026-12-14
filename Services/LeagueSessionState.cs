@@ -13,4 +13,9 @@ public sealed class LeagueSessionState
         CurrentLeague = league;
         Changed?.Invoke();
     }
+
+    public void ClearLeague()
+    {
+        SetCurrentLeague(null);
+    }
 }
