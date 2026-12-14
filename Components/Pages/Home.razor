@@ -7,7 +7,12 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
-<PageTitle>Select League</PageTitle>
+<PageTitle>Dynasty Fantasy Tools for Sleeper Leagues | Dynasty Lotto</PageTitle>
+<SeoMetadata
+    Title="Dynasty Fantasy Tools for Sleeper Leagues | Dynasty Lotto"
+    Description="Connect a Sleeper fantasy football league and use rookie draft lottery, standings, power rankings, and what-if projection tools."
+    Path="/"
+    JsonLd="@HomeJsonLd" />
 
 <div class="lottery-shell">
     <header class="lottery-header">
@@ -96,6 +101,23 @@
 </div>
 
 @code {
+    private const string HomeJsonLd = """
+        {
+          "@context": "https://schema.org",
+          "@type": "SoftwareApplication",
+          "name": "Dynasty Lotto",
+          "applicationCategory": "SportsApplication",
+          "operatingSystem": "Web",
+          "description": "Dynasty fantasy football management tools for Sleeper leagues, including rookie lottery projections, standings, power rankings, and scenario simulation.",
+          "url": "https://dynastylotto.com",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          }
+        }
+        """;
+
     private readonly CancellationTokenSource lifetime = new();
     private SleeperLeague? league;
     private List<SleeperLeagueOption> availableLeagues = [];

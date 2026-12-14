@@ -1,0 +1,46 @@
+<HeadContent>
+    <meta name="description" content="@Description" />
+    <meta name="robots" content="@(NoIndex ? "noindex, follow" : "index, follow")" />
+    <link rel="canonical" href="@CanonicalUrl" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Dynasty Lotto" />
+    <meta property="og:title" content="@Title" />
+    <meta property="og:description" content="@Description" />
+    <meta property="og:url" content="@CanonicalUrl" />
+    <meta property="og:image" content="@ImageUrl" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="@Title" />
+    <meta name="twitter:description" content="@Description" />
+    <meta name="twitter:image" content="@ImageUrl" />
+
+    @if (!string.IsNullOrWhiteSpace(JsonLd))
+    {
+        <script type="application/ld+json">@((MarkupString)JsonLd)</script>
+    }
+</HeadContent>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Path { get; set; } = "/";
+
+    [Parameter]
+    public bool NoIndex { get; set; }
+
+    [Parameter]
+    public string? JsonLd { get; set; }
+
+    [Parameter]
+    public string ImagePath { get; set; } = "/images/transparentlogo.png";
+
+    private string CanonicalUrl => $"https://dynastylotto.com{(Path.StartsWith('/') ? Path : $"/{Path}")}";
+
+    private string ImageUrl => $"https://dynastylotto.com{(ImagePath.StartsWith('/') ? ImagePath : $"/{ImagePath}")}";
+}
