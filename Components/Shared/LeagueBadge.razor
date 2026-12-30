@@ -135,12 +135,6 @@
             await LeagueCache.SaveLeagueDetailsAsync(league);
             StateHasChanged();
             await OnStateChanged.InvokeAsync();
-
-            // var currentPage = Navigation.Uri.Split('/').Last();
-            // if (!string.IsNullOrEmpty(currentPage) && currentPage != "")
-            // {
-            //     Navigation.NavigateTo($"/{currentPage}", forceLoad: true);
-            // }
         }
         catch (Exception ex)
         {

@@ -21,22 +21,22 @@
         </div>
         <LeagueBadge OnStateChanged="HandleChildStateChanged" />
     </header>
-    @* <div class="lottery-status-row">
+    <div class="lottery-status-row">
         <span class="status-pill @(league is null ? "status-muted" : "")">
             <span class="status-dot"></span>@(league is null ? "Not connected" : FinalEligibilityAvailable ? "Postseason results · final eligibility" : "Projected · Sleeper synced")
         </span>
-    </div> *@
+    </div>
 
     @if (!string.IsNullOrWhiteSpace(errorMessage))
     {
         <div class="alert alert-danger" role="alert">@errorMessage</div>
     }
 
-    @* <nav class="lottery-tabs" aria-label="Lottery views">
+    <nav class="lottery-tabs" aria-label="Lottery views">
         <button class="tab-button @(activeTab == "live" ? "active" : "")" @onclick='() => activeTab = "live"'>Live tracker</button>
         <button class="tab-button @(activeTab == "official" ? "active" : "")" @onclick='() => activeTab = "official"'>Official lottery</button>
         <button class="tab-button @(activeTab == "history" ? "active" : "")" @onclick='() => activeTab = "history"'>History <span class="tab-count">@state.OfficialLotteries.Count</span></button>
-    </nav> *@
+    </nav>
 
     @if (activeTab == "live")
     {
@@ -67,10 +67,10 @@
                 <button class="btn btn-outline-dark refresh-button" @onclick="RefreshLeagueAsync" disabled="@busy">↻ &nbsp;Refresh now</button>
             </div>
             <div class="sync-note"><span class="sync-check">✓</span> Last synchronized <RelativeTime Timestamp="league.LastSyncedAt" /> <span class="sync-source">Sleeper API · manual refresh</span></div>
-            @* @if (FinalEligibilityAvailable)
+            @if (FinalEligibilityAvailable)
             {
                 <div class="alert alert-success">Completed postseason results detected. Final eligibility is available in the Official Lottery view.</div>
-            } *@
+            }
 
             @if (projection?.Warnings.Count > 0)
             {
